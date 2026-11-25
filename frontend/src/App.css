@@ -196,3 +196,128 @@ tbody tr:hover { background: #f9fbfd; }
   .summary, .worklist, .panel { padding: 15px; }
   .field-grid { grid-template-columns: 1fr; }
 }
+
+.combo-box {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.combo-box .combo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+}
+
+.combo-box .combo-picker {
+  flex: 0 0 36px;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+  cursor: pointer;
+  outline: none;
+}
+
+.combo-box .combo-picker::-webkit-datetime-edit {
+  display: none;
+}
+
+/* Controla el tamaño real del ícono dentro del botón de 36px */
+.combo-box .combo-picker::-webkit-calendar-picker-indicator {
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  padding: 0;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.select-combo {
+  position: relative;
+  overflow: visible;
+}
+
+.combo-arrow {
+  flex: 0 0 36px;
+  width: 36px;
+  border: 0;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.combo-arrow:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.combo-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+}
+
+.combo-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combo-option:hover {
+  background: #f1f5f9;
+}
+
+.combo-option.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.combo-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.combo-option.active .combo-code {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
