@@ -1,0 +1,7 @@
+/data/
+/mwl/
+node_modules/
+dist/
+*.exe
+.env
+.env.*
