@@ -12,6 +12,10 @@ type Procedure struct {
 	ScheduledTime           string `json:"scheduledTime"`
 	ProcedureDescription    string `json:"procedureDescription"`
 	ScheduledStationAETitle string `json:"scheduledStationAETitle"`
+	StudyID                 *int64 `json:"studyId,omitempty"`
+	StudyCode               string `json:"studyCode,omitempty"`
+	ProjectionIDs []int64 `json:"projectionIds,omitempty"`
+	Projections []Projection `json:"projections,omitempty"`
 }
 
 type Config struct {
@@ -19,4 +23,20 @@ type Config struct {
 	AETitle      string `json:"aeTitle"`
 	DICOMPort    int    `json:"dicomPort"`
 	UseSimulated bool   `json:"useSimulated"`
+}
+
+type StudyCatalog struct {
+	ID       int64  `json:"id"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Modality string `json:"modality"`
+	Active   bool   `json:"active"`
+}
+type Projection struct {
+	ID       int64  `json:"id"`
+	StudyID  *int64 `json:"studyId,omitempty"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Modality string `json:"modality"`
+	Active   bool   `json:"active"`
 }

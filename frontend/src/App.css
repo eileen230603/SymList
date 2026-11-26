@@ -321,3 +321,105 @@ tbody tr:hover { background: #f9fbfd; }
   background: #dbeafe;
   color: #1d4ed8;
 }
+.field-label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.projections-box {
+  border: 1px solid #d8dee9;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fafbfd;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.projections-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.projection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 0.88rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.projection-chip input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.projection-chip.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.projection-code {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.projection-name {
+  color: #334155;
+}
+
+.projection-mod {
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.projections-empty {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #64748b;
+}
+
+.quick-projection-bar {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e5e7eb;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.quick-projection-bar input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.quick-add-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .quick-projection-bar {
+    grid-template-columns: 1fr;
+  }
+}
