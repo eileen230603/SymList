@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"symphony-worklist/backend/db"
 	"symphony-worklist/backend/emr"
@@ -18,6 +19,7 @@ type Server struct {
 	Store     *db.Store
 	MWLDir    string
 	MWLServer *mwl.Server
+	ordersMu  sync.Mutex
 }
 
 func New(store *db.Store, mwlDir string, mwlServer *mwl.Server) *Server {
@@ -27,6 +29,7 @@ func New(store *db.Store, mwlDir string, mwlServer *mwl.Server) *Server {
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/procedures", s.handleProcedures)
+	mux.HandleFunc("/api/orders", s.handleOrders)
 	mux.HandleFunc("/api/procedures/", s.handleProcedureByID)
 	mux.HandleFunc("/api/studies", s.handleStudies)
 	mux.HandleFunc("/api/studies/", s.handleStudyByID)
@@ -41,7 +44,7 @@ mux.HandleFunc("/api/projections/", s.handleProjectionByID)
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
