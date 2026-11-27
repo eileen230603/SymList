@@ -68,21 +68,7 @@ func enrichDICOMDetails(p *models.Procedure) {
 				Meaning: studyMeaning,
 			})
 		}
-		for _, pr := range p.Projections {
-			code := strings.TrimSpace(pr.Code)
-			if code == "" || strings.EqualFold(code, studyCode) {
-				continue
-			}
-			meaning := strings.TrimSpace(pr.Name)
-			if meaning == "" {
-				meaning = code
-			}
-			codes = append(codes, models.DICOMCode{
-				Value:   code,
-				Scheme:  "SYMLIST_PROJ",
-				Meaning: meaning,
-			})
-		}
+		
 		details.ScheduledProtocolCodes = codes
 	}
 
