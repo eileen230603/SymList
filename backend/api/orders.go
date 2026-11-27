@@ -14,14 +14,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"symphony-worklist/backend/db"
 	"symphony-worklist/backend/models"
 )
 
 type orderInput struct {
+	*models.DICOMDetails
+	StudyInstanceUID        string          `json:"studyInstanceUID"`
 	AccessionNumber         json.RawMessage `json:"accessionNumber"`
 	PatientID               string          `json:"patientId"`
 	FirstNames              string          `json:"firstNames"`
@@ -32,82 +32,49 @@ type orderInput struct {
 	ScheduledDate           string          `json:"scheduledDate"`
 	ScheduledTime           string          `json:"scheduledTime"`
 	ProcedureDescription    string          `json:"procedureDescription"`
+	ReferringPhysicianName  string          `json:"referringPhysicianName"`
 	ScheduledStationAETitle string          `json:"scheduledStationAETitle"`
 }
 
-var modalityCode = regexp.MustCompile(`^[A-Z0-9_]{1,16}$`)
 var accessionCode = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 
-type orderFieldError struct {
-	field   string
-	message string
-}
-
-func validText(value string, max int, delimiters string) bool {
-	return value != "" && utf8.RuneCountInString(value) <= max &&
-		!strings.ContainsAny(value, delimiters) && strings.IndexFunc(value, unicode.IsControl) == -1
-}
-
-func (in orderInput) procedure() (models.Procedure, *orderFieldError) {
+func (in orderInput) procedure() (models.Procedure, *models.FieldError) {
 	first, last := strings.TrimSpace(in.FirstNames), strings.TrimSpace(in.LastNames)
-	name := last + "^" + first
 	p := models.Procedure{
-		PatientID: strings.TrimSpace(in.PatientID), PatientName: name,
+		DICOMDetails: in.DICOMDetails, StudyInstanceUID: strings.TrimSpace(in.StudyInstanceUID),
+		PatientID: strings.TrimSpace(in.PatientID), PatientName: last + "^" + first,
 		BirthDate: strings.TrimSpace(in.BirthDate), Sex: strings.ToUpper(strings.TrimSpace(in.Sex)),
 		Modality: strings.ToUpper(strings.TrimSpace(in.Modality)), ScheduledDate: strings.TrimSpace(in.ScheduledDate),
 		ScheduledTime: strings.TrimSpace(in.ScheduledTime), ProcedureDescription: strings.TrimSpace(in.ProcedureDescription),
 		ScheduledStationAETitle: strings.TrimSpace(in.ScheduledStationAETitle),
 	}
-	if !validText(p.PatientID, 64, `\`) {
-		return p, &orderFieldError{"patientId", "patientId is required and must be valid DICOM text of at most 64 characters"}
+	if err := models.ValidateValue("patientId", p.PatientID, true); err != nil {
+		return p, err
 	}
-	if !validText(first, 64, `^=\`) {
-		return p, &orderFieldError{"firstNames", "firstNames is required and must not contain DICOM delimiters"}
-	}
-	if !validText(last, 64, `^=\`) {
-		return p, &orderFieldError{"lastNames", "lastNames is required and must not contain DICOM delimiters"}
-	}
-	if utf8.RuneCountInString(name) > 64 {
-		return p, &orderFieldError{"firstNames", "combined lastNames and firstNames must fit in 64 DICOM characters"}
-	}
-	if !modalityCode.MatchString(p.Modality) {
-		return p, &orderFieldError{"modality", "invalid modality"}
-	}
-	for _, date := range []struct{ field, value string }{{"scheduledDate", p.ScheduledDate}, {"birthDate", p.BirthDate}} {
-		if date.field == "birthDate" && date.value == "" {
-			continue
-		}
-		if parsed, err := time.Parse("20060102", date.value); err != nil || parsed.Year() == 0 {
-			return p, &orderFieldError{date.field, date.field + " must be a valid YYYYMMDD date"}
+	for _, name := range []struct{ field, value string }{{"firstNames", first}, {"lastNames", last}} {
+		if !models.ValidNameComponent(name.value) {
+			return p, &models.FieldError{Field: name.field, Message: name.field + " is required and must be a valid PN component"}
 		}
 	}
-	if p.BirthDate != "" && p.BirthDate > p.ScheduledDate {
-		return p, &orderFieldError{"birthDate", "birthDate must not be after scheduledDate"}
+	if physician := strings.TrimSpace(in.ReferringPhysicianName); physician != "" {
+		p.ReferringPhysicianName = &physician
 	}
-	if _, err := time.Parse("150405", p.ScheduledTime); err != nil || len(p.ScheduledTime) != 6 {
-		return p, &orderFieldError{"scheduledTime", "scheduledTime must be a valid HHMMSS time"}
+	return p, models.ValidateDICOM(p, true)
+}
+
+func writeOrderError(w http.ResponseWriter, code int, message, field string) {
+	response := map[string]string{"status": "failed", "error": message}
+	if field != "" {
+		response["field"] = field
+		if tag, ok := models.TagForField(field); ok {
+			response["tag"], response["vr"] = tag.String(), tag.VR
+		}
 	}
-	if p.Sex != "" && p.Sex != "F" && p.Sex != "M" && p.Sex != "O" {
-		return p, &orderFieldError{"sex", "sex must be F, M or O"}
-	}
-	if !validText(p.ProcedureDescription, 64, `\`) {
-		return p, &orderFieldError{"procedureDescription", "invalid procedureDescription"}
-	}
-	aet := p.ScheduledStationAETitle
-	if !validText(aet, 16, `\`) || strings.IndexFunc(aet, func(r rune) bool { return r < ' ' || r > '~' }) != -1 {
-		return p, &orderFieldError{"scheduledStationAETitle", "invalid scheduledStationAETitle"}
-	}
-	return p, nil
+	writeJSON(w, code, response)
 }
 
 func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
-	fail := func(code int, message, field string) {
-		response := map[string]string{"status": "failed", "error": message}
-		if field != "" {
-			response["field"] = field
-		}
-		writeJSON(w, code, response)
-	}
+	fail := func(code int, message, field string) { writeOrderError(w, code, message, field) }
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		fail(http.StatusMethodNotAllowed, "method not allowed", "")
@@ -147,7 +114,7 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 	}
 	p, validation := in.procedure()
 	if validation != nil {
-		fail(http.StatusUnprocessableEntity, validation.message, validation.field)
+		fail(http.StatusUnprocessableEntity, validation.Message, validation.Field)
 		return
 	}
 	maxAccessionLength := 10
@@ -175,10 +142,6 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusServiceUnavailable, "current Unix timestamp is not 10 digits", "")
 			return
 		}
-	}
-	if err := db.Validate(p); err != nil {
-		fail(http.StatusUnprocessableEntity, err.Error(), "")
-		return
 	}
 	if err := s.Store.CreateProcedure(&p); err != nil {
 		if db.IsUniqueErr(err) {

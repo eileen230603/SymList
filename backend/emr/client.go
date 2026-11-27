@@ -74,6 +74,18 @@ func parseSimpleArray(raw interface{}) ([]models.Procedure, bool) {
 			ProcedureDescription:    sval(m, "procedureDescription", "ProcedureDescription"),
 			ScheduledStationAETitle: sval(m, "scheduledStationAETitle", "ScheduledStationAETitle"),
 		}
+		var attributes struct {
+			*models.DICOMDetails
+			StudyInstanceUID       string  `json:"studyInstanceUID"`
+			ReferringPhysicianName *string `json:"referringPhysicianName"`
+		}
+		encoded, err := json.Marshal(m)
+		if err != nil || json.Unmarshal(encoded, &attributes) != nil {
+			continue
+		}
+		p.DICOMDetails = attributes.DICOMDetails
+		p.StudyInstanceUID = attributes.StudyInstanceUID
+		p.ReferringPhysicianName = attributes.ReferringPhysicianName
 		if p.AccessionNumber != "" {
 			out = append(out, p)
 		}

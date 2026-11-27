@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"symphony-worklist/backend/db"
+	"symphony-worklist/backend/mwl"
 )
 
 func TestReceiveOrders(t *testing.T) {
@@ -41,6 +44,9 @@ func TestReceiveOrders(t *testing.T) {
 		if len(fields) > 0 && response["field"] != fields[0] {
 			t.Fatalf("expected field %q, got %s", fields[0], w.Body)
 		}
+		if len(fields) == 3 && (response["tag"] != fields[1] || response["vr"] != fields[2]) {
+			t.Fatalf("expected tag %s and VR %s, got %s", fields[1], fields[2], w.Body)
+		}
 	}
 	t.Setenv("SYMLIST_API_KEY", "")
 	t.Setenv("SYMLIST_ACCESSION_MAX_LENGTH", "")
@@ -64,6 +70,7 @@ func TestReceiveOrders(t *testing.T) {
 		{strings.Replace(valid, "093000", "250000", 1), "scheduledTime"},
 		{strings.Replace(valid, "FCR-CSL", "", 1), "scheduledStationAETitle"},
 		{`{"birthDate":"20261127",` + valid[1:], "birthDate"},
+		{`{"referringPhysicianName":"Pérez\\Ana",` + valid[1:], "referringPhysicianName"},
 	} {
 		checkFailure(call(http.MethodPost, key, "application/json", tc.body), 422, tc.field)
 	}
@@ -73,6 +80,17 @@ func TestReceiveOrders(t *testing.T) {
 		withAccession(`"12345678901"`), withAccession(`null`), withAccession(`123`),
 	} {
 		checkFailure(call(http.MethodPost, key, "application/json", body), 422, "accessionNumber")
+	}
+	for _, tc := range []struct{ json, field, tag, vr string }{
+		{`"studyInstanceUID":"1.02.3"`, "studyInstanceUID", "(0020,000D)", "UI"},
+		{`"requestedProcedurePriority":"URGENT"`, "requestedProcedurePriority", "(0040,1003)", "SH"},
+		{`"requestedProcedureId":"12345678901234567"`, "requestedProcedureId", "(0040,1001)", "SH"},
+		{`"scheduledProcedureStepId":"bad\\id"`, "scheduledProcedureStepId", "(0040,0009)", "SH"},
+		{`"requestedProcedureCode":{"codeValue":"TEST","codeMeaning":"Test"}`, "requestedProcedureCode.codingSchemeDesignator", "(0008,0102)", "SH"},
+		{`"scheduledProtocolCodes":[{"codeValue":"TEST","codingSchemeDesignator":"99TEST"}]`, "scheduledProtocolCodes[0].codeMeaning", "(0008,0104)", "LO"},
+		{`"referencedStudies":[{"referencedSOPClassUID":"1.2.3"}]`, "referencedStudies[0].referencedSOPInstanceUID", "(0008,1155)", "UI"},
+	} {
+		checkFailure(call(http.MethodPost, key, "application/json", "{"+tc.json+","+valid[1:]), 422, tc.field, tc.tag, tc.vr)
 	}
 	if rows, err := store.ListProcedures(); err != nil || len(rows) != 0 {
 		t.Fatalf("invalid requests changed the database: %d rows, %v", len(rows), err)
@@ -113,7 +131,7 @@ func TestReceiveOrders(t *testing.T) {
 		}
 		seen[result.AccessionNumber] = true
 		row, err := store.GetProcedure(result.ID)
-		if err != nil || row.PatientName != "Pérez Rojas^Ana María" || row.AccessionNumber != result.AccessionNumber || row.Modality != "DX" || row.ScheduledStationAETitle != "FCR-CSL" {
+		if err != nil || row.PatientName != "Pérez Rojas^Ana María" || row.AccessionNumber != result.AccessionNumber || row.Modality != "DX" || row.ScheduledStationAETitle != "FCR-CSL" || row.ReferringPhysicianName != nil {
 			t.Fatalf("unexpected persisted procedure: %+v, %v", row, err)
 		}
 	}
@@ -143,15 +161,118 @@ func TestReceiveOrders(t *testing.T) {
 		t.Fatalf("expected one accepted supplied accession, got %d", accepted)
 	}
 	t.Setenv("SYMLIST_ACCESSION_MAX_LENGTH", "12")
-	if w := call(http.MethodPost, key, "application/json", `{"birthDate":"20261126",`+withAccession(`"RIS123456789"`)[1:]); w.Code != http.StatusCreated {
+	const details = `"birthDate":"20261126","sex":"F","referringPhysicianName":"Pérez Rojas^Ana","studyInstanceUID":"2.25.1234","requestedProcedureId":"REQ-81","requestedProcedurePriority":"HIGH","scheduledProcedureStepId":"STEP-52","scheduledProcedureStepDescription":"Tórax frontal y lateral","requestedProcedureCode":{"codeValue":"REQTEST","codingSchemeDesignator":"99TEST","codeMeaning":"Fixture de prueba"},"scheduledProtocolCodes":[{"codeValue":"APTEST","codingSchemeDesignator":"99TEST","codingSchemeVersion":"V1","codeMeaning":"Proyección de prueba A"},{"codeValue":"LATTEST","codingSchemeDesignator":"99TEST","codeMeaning":"Proyección de prueba B"}],"referencedStudies":[{"referencedSOPClassUID":"1.2.840.10008.5.1.4.1.1.1","referencedSOPInstanceUID":"2.25.4321"}],`
+	if w := call(http.MethodPost, key, "application/json", `{`+details+withAccession(`"RIS123456789"`)[1:]); w.Code != http.StatusCreated {
 		t.Fatalf("configured length was not honored: %d %s", w.Code, w.Body)
 	}
 	rows, err := store.ListProcedures()
 	if err != nil || len(rows) != len(seen)+2 {
 		t.Fatalf("a rejected order changed the database: %d rows, %v", len(rows), err)
 	}
+	for _, row := range rows {
+		if row.AccessionNumber == "RIS123456789" && (row.ReferringPhysicianName == nil || *row.ReferringPhysicianName != "Pérez Rojas^Ana" || row.StudyInstanceUID != "2.25.1234" || row.DICOMDetails == nil || row.RequestedProcedureID != "REQ-81" || row.ScheduledProcedureStepID != "STEP-52" || row.RequestedProcedurePriority != "HIGH" || row.RequestedProcedureCode == nil || len(row.ScheduledProtocolCodes) != 2 || len(row.ReferencedStudies) != 1) {
+			t.Fatalf("DICOM values not persisted: %+v", row)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "mwl", "SYMPHONYMWL", "RIS123456789.wl"))
+	if err != nil || !bytes.Contains(data, []byte("\x08\x00\x90\x00PN")) || !bytes.Contains(data, []byte("Pérez Rojas^Ana")) {
+		t.Fatalf("referring physician missing from worklist: %v", err)
+	}
+	step := bytes.Index(data, []byte("\x40\x00\x00\x01SQ"))
+	order := bytes.Index(data, []byte("\x40\x00\x01\x10SH"))
+	if step < 0 || order <= step || !bytes.Contains(data[:step], []byte("\x32\x00\x64\x10SQ")) || !bytes.Contains(data[:step], []byte("\x08\x00\x10\x11SQ")) {
+		t.Fatal("requested procedure, references or scheduled step sequence missing or misplaced")
+	}
+	for _, value := range []string{"\x40\x00\x08\x00SQ", "APTEST", "LATTEST", "STEP-52", "Tórax frontal y lateral", "FCR-CSL"} {
+		if !bytes.Contains(data[step:order], []byte(value)) {
+			t.Fatalf("missing scheduled step value %q", value)
+		}
+	}
+	for _, value := range []string{"REQ-81", "REQTEST", "\x40\x00\x03\x10SH", "HIGH", "2.25.1234", "2.25.4321", "20261126", "093000", "TEST-1", "Pérez Rojas^Ana María"} {
+		if !bytes.Contains(data, []byte(value)) {
+			t.Fatalf("missing worklist value %q", value)
+		}
+	}
 	files, err := filepath.Glob(filepath.Join(dir, "mwl", "SYMPHONYMWL", "*.wl"))
 	if err != nil || len(files) != len(rows) {
 		t.Fatalf("expected one worklist per accepted order: %d files, %v", len(files), err)
+	}
+	var id int64
+	for _, row := range rows {
+		if row.AccessionNumber == "RIS123456789" {
+			id = row.ID
+		}
+	}
+	if id == 0 {
+		t.Fatal("missing order for inspection")
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+	path := "/api/procedures/" + strconv.FormatInt(id, 10) + "/dicom"
+	read := func() mwl.Inspection {
+		t.Helper()
+		w := get(path)
+		var inspection mwl.Inspection
+		if err := json.Unmarshal(w.Body.Bytes(), &inspection); w.Code != 200 || err != nil || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("could not read generated Worklist: %d %s", w.Code, w.Body)
+		}
+		return inspection
+	}
+	snapshot := read()
+	if len(snapshot.Errors) != 0 {
+		t.Fatalf("unexpected validation errors: %+v", snapshot.Errors)
+	}
+	foundProtocols := false
+	for _, element := range snapshot.Elements {
+		if element.Tag != "(0040,0100)" || len(element.Items) != 1 {
+			continue
+		}
+		for _, child := range element.Items[0] {
+			if child.Tag == "(0040,0008)" && child.VR == "SQ" && child.VM == "1" && len(child.Items) == 2 {
+				foundProtocols = true
+			}
+		}
+	}
+	if !foundProtocols {
+		t.Fatal("nested protocol sequence not exposed")
+	}
+	file := filepath.Join(dir, "mwl", "SYMPHONYMWL", "RIS123456789.wl")
+	if err := os.WriteFile(file, bytes.Replace(data, []byte("HIGH"), []byte("FAIL"), 1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot = read()
+	if len(snapshot.Errors) != 1 || snapshot.Errors[0].Tag != "(0040,1003)" {
+		t.Fatalf("unexpected on-disk validation: %+v", snapshot.Errors)
+	}
+	foundValue := false
+	for _, element := range snapshot.Elements {
+		if element.Tag == "(0040,1003)" && element.Value != nil && *element.Value == "FAIL" {
+			foundValue = true
+		}
+	}
+	if !foundValue {
+		t.Fatal("inspection did not read the value on disk")
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if w := get(path); w.Code != 404 {
+		t.Fatalf("missing file returned %d", w.Code)
+	}
+	catalog := get("/api/dicom/tags")
+	var tags map[string]struct {
+		Tag, Name, VR, VM string
+		Sequences         []string
+		Rules             struct{ MaxLength int }
+	}
+	if err := json.Unmarshal(catalog.Body.Bytes(), &tags); catalog.Code != 200 || err != nil {
+		t.Fatalf("invalid catalog: %s", catalog.Body)
+	}
+	station := tags["scheduledStationAETitle"]
+	if station.Tag != "(0040,0001)" || station.VM != "1-n" || station.Rules.MaxLength != 16 || len(station.Sequences) != 1 || station.Sequences[0] != "scheduledProcedureStepSequence" {
+		t.Fatalf("incorrect station metadata: %+v", station)
 	}
 }

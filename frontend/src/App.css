@@ -174,6 +174,29 @@ tbody tr:hover { background: #f9fbfd; }
 .panel-actions { margin-top: 19px; justify-content: flex-end; flex-wrap: wrap; }
 .station-panel { margin-bottom: 18px; }
 
+.dicom-hint { color: #5d7087; font-size: 11px; font-weight: 400; overflow-wrap: anywhere; }
+.dicom-sequences { margin-top: 22px; border-top: 1px solid #e0e8f2; padding-top: 14px; }
+.dicom-sequences summary { cursor: pointer; font-weight: 650; }
+.sequence-group { margin-top: 14px; padding: 12px 14px; border: 1px solid #e0e8f2; border-radius: 7px; }
+.sequence-group h3 { font-size: 13px; margin: 0 0 4px; }
+.sequence-group > .dicom-hint { display: block; margin-bottom: 8px; }
+.sequence-group .field-grid, .sequence-item { margin: 10px 0; }
+.sequence-item + .sequence-item { padding-top: 8px; border-top: 1px solid #e0e8f2; }
+.row-actions .text-button { white-space: nowrap; }
+.dicom-inspector { width: min(860px, calc(100% - 24px)); max-height: 86vh; padding: 24px; border: 1px solid #e0e8f2; border-radius: 9px; color: inherit; }
+.dicom-inspector::backdrop { background: #10274475; }
+.dicom-inspector .page-header { margin-bottom: 16px; }
+.dicom-inspector .page-header h2 { margin-bottom: 4px; }
+.dicom-inspector .notice h3 { margin: 0; font-size: 14px; }
+.dicom-inspector .notice ul { margin: 6px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+.dicom-search { display: grid; gap: 6px; max-width: 340px; margin: 14px 0; font-size: 13px; font-weight: 650; }
+.dicom-tree { list-style: none; margin: 0; padding: 0; }
+.dicom-tree > li { border-bottom: 1px solid #e8eef5; }
+.dicom-tree summary { cursor: pointer; padding-left: 2px; }
+.dicom-entry { display: inline-grid; width: calc(100% - 18px); grid-template-columns: 95px minmax(120px, 1.1fr) 82px minmax(85px, 1fr); gap: 8px; padding: 8px 2px; font-size: 12px; vertical-align: middle; overflow-wrap: anywhere; }
+.dicom-entry small, .dicom-item > span { color: #53677e; font-size: 11px; }
+.dicom-item { margin: 4px 0 8px 10px; border-left: 1px solid #e0e8f2; padding-left: 10px; }
+
 .notice { margin-bottom: 16px; padding: 10px 14px; border-radius: 6px; border: 1px solid #cde7dc; color: #196149; background: #e9f7f0; }
 .notice.error { border-color: #efced2; background: #fff0f2; color: #a13044; }
 
@@ -195,4 +218,6 @@ tbody tr:hover { background: #f9fbfd; }
   .page-header h1 { font-size: 22px; }
   .summary, .worklist, .panel { padding: 15px; }
   .field-grid { grid-template-columns: 1fr; }
+  .dicom-inspector { padding: 14px; }
+  .dicom-entry { grid-template-columns: minmax(68px, .65fr) minmax(90px, 1fr); }
 }
