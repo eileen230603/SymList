@@ -142,4 +142,9 @@ export const fields: ProcedureField[] = [
     placeholder: "Ej. FCR-CSL",
     hint: "AE Title de la estación o modalidad asignada.",
   },
+  { key: "referringPhysicianName", label: "Médico referente (opcional)", placeholder: "Ej. Pérez^Ana" },
+  { key: "studyInstanceUID", label: "UID del estudio", placeholder: "Se genera si queda vacío", required: false },
+  { key: "requestedProcedureId", label: "ID del procedimiento solicitado", placeholder: "Usa Accession Number si queda vacío", required: false },
+  { key: "scheduledProcedureStepId", label: "ID del paso programado", placeholder: "Usa Accession Number si queda vacío", required: false },
+  { key: "scheduledProcedureStepDescription", label: "Descripción del paso programado" },
 ];

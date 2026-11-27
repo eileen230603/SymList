@@ -9,8 +9,10 @@ import type {
   Procedure,
   Projection,
   StudyCatalog,
+  TagCatalog,
 } from "../types/symList";
 import {
+  dicomMaxLength,
   fromInputTime,
   fromIsoDate,
   toInputTime,
@@ -18,9 +20,11 @@ import {
 } from "../utils/dicomFormat";
 import { ComboInput } from "../components/ComboInput";
 import { ProjectionsField } from "../components/ProjectionsField";
+import { DICOMSequences, TagHint } from "../components/DICOMFields";
 
 type ProceduresViewProps = {
   form: Procedure;
+  tags: TagCatalog;
   editingId: number | null;
   studies: StudyCatalog[];
   projections: Projection[];
@@ -38,6 +42,7 @@ type ProceduresViewProps = {
 
 export function ProceduresView({
   form,
+  tags,
   editingId,
   studies,
   projections,
@@ -70,7 +75,10 @@ export function ProceduresView({
       </p>
       <form onSubmit={onSubmit}>
         <div className="field-grid">
-          {fields.map((field) => (
+          {fields.map((field) => {
+            const required = field.required ?? tags[field.key]?.presence === "1";
+            const maxLength = dicomMaxLength(tags, field.key);
+            return (
             <div key={field.key} className="field-item">
               <label>
                 {field.label}
@@ -79,17 +87,17 @@ export function ProceduresView({
                     <input
                       type="text"
                       className="combo-text"
-                      required={field.required}
+                      required={required}
                       placeholder={field.placeholder}
-                      maxLength={8}
-                      value={form[field.key]}
+                      maxLength={maxLength}
+                      value={form[field.key] ?? ""}
                       onChange={(e) => setFieldValue(field.key, e.target.value)}
                     />
                     <input
                       type="date"
                       className="combo-picker"
                       aria-label={`Selector ${field.label}`}
-                      value={toIsoDate(form[field.key])}
+                      value={toIsoDate(form[field.key] ?? "")}
                       onChange={(e) =>
                         setFieldValue(field.key, fromIsoDate(e.target.value))
                       }
@@ -101,10 +109,10 @@ export function ProceduresView({
                     <input
                       type="text"
                       className="combo-text"
-                      required={field.required}
+                      required={required}
                       placeholder={field.placeholder}
-                      maxLength={6}
-                      value={form[field.key]}
+                      maxLength={maxLength}
+                      value={form[field.key] ?? ""}
                       onChange={(e) => setFieldValue(field.key, e.target.value)}
                     />
                     <input
@@ -112,7 +120,7 @@ export function ProceduresView({
                       step="1"
                       className="combo-picker"
                       aria-label={`Selector ${field.label}`}
-                      value={toInputTime(form[field.key])}
+                      value={toInputTime(form[field.key] ?? "")}
                       onChange={(e) =>
                         setFieldValue(field.key, fromInputTime(e.target.value))
                       }
@@ -121,11 +129,11 @@ export function ProceduresView({
                 )}
                 {field.kind === "sex" && (
                   <ComboInput
-                    value={form[field.key]}
-                    options={sexSuggestions}
+                    value={form[field.key] ?? ""}
+                    options={sexSuggestions.filter(option => tags.sex?.allowedValues?.includes(option.value) ?? true)}
                     placeholder={field.placeholder}
-                    maxLength={4}
-                    required={field.required}
+                    maxLength={maxLength}
+                    required={required}
                     toggleLabel="Mostrar opciones de sexo"
                     menuLabel="Opciones de sexo"
                     onChange={(val) => setFieldValue(field.key, val)}
@@ -133,10 +141,11 @@ export function ProceduresView({
                 )}
                 {field.kind === "modality" && (
                   <ComboInput
-                    value={form[field.key]}
+                    value={form[field.key] ?? ""}
                     options={modalitySuggestions}
                     placeholder={field.placeholder}
-                    required={field.required}
+                    required={required}
+                    maxLength={maxLength}
                     toggleLabel="Mostrar opciones de modalidad"
                     menuLabel="Opciones de modalidad"
                     onChange={(val) => setFieldValue(field.key, val)}
@@ -144,16 +153,27 @@ export function ProceduresView({
                 )}
                 {!field.kind && (
                   <input
-                    required={field.required}
+                    required={required}
+                    maxLength={maxLength}
                     placeholder={field.placeholder}
-                    value={form[field.key]}
+                    value={form[field.key] ?? ""}
                     onChange={(e) => setFieldValue(field.key, e.target.value)}
                   />
                 )}
               </label>
+              <TagHint tags={tags} field={field.key} />
               {field.hint && <small className="field-hint">{field.hint}</small>}
             </div>
-          ))}
+            );
+          })}
+
+          <label>Prioridad solicitada
+            <select value={form.requestedProcedurePriority ?? ""} onChange={e => setFieldValue("requestedProcedurePriority", e.target.value)}>
+              <option value="">Sin prioridad indicada</option>
+              {(tags.requestedProcedurePriority?.allowedValues ?? []).map(value => <option key={value}>{value}</option>)}
+            </select>
+            <TagHint tags={tags} field="requestedProcedurePriority" />
+          </label>
 
           <div className="field-item full-width">
             <label>
@@ -211,6 +231,7 @@ export function ProceduresView({
                 }
               />
             </label>
+            <TagHint tags={tags} field="procedureDescription" />
             <small className="field-hint">
               Ejemplo: Tomografía de cráneo sin contraste.
             </small>
@@ -236,6 +257,8 @@ export function ProceduresView({
             onAddQuickProjection={onAddQuickProjection}
           />
         </div>
+
+        <DICOMSequences tags={tags} form={form} setForm={value => onChangeForm(() => value)} />
 
         <div className="panel-actions">
           {editingId !== null && (

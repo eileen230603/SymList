@@ -1,8 +1,8 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -20,6 +20,7 @@ type Server struct {
 	MWLDir    string
 	MWLServer *mwl.Server
 	ordersMu  sync.Mutex
+	mwlMu     sync.RWMutex
 }
 
 func New(store *db.Store, mwlDir string, mwlServer *mwl.Server) *Server {
@@ -30,11 +31,15 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/procedures", s.handleProcedures)
 	mux.HandleFunc("/api/orders", s.handleOrders)
+	mux.HandleFunc("GET /api/dicom/tags", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, models.DICOMTags)
+	})
 	mux.HandleFunc("/api/procedures/", s.handleProcedureByID)
+	mux.HandleFunc("GET /api/procedures/{id}/dicom", s.handleDICOMInspection)
 	mux.HandleFunc("/api/studies", s.handleStudies)
 	mux.HandleFunc("/api/studies/", s.handleStudyByID)
 	mux.HandleFunc("/api/projections", s.handleProjections)
-mux.HandleFunc("/api/projections/", s.handleProjectionByID)
+	mux.HandleFunc("/api/projections/", s.handleProjectionByID)
 	mux.HandleFunc("/api/sync", s.handleSync)
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/mwl/status", s.handleMWLStatus)
@@ -61,6 +66,8 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 }
 
 func (s *Server) refreshMWLFiles() error {
+	s.mwlMu.Lock()
+	defer s.mwlMu.Unlock()
 	procs, err := s.Store.ListProcedures()
 	if err != nil {
 		return err
@@ -84,11 +91,11 @@ func (s *Server) handleProcedures(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var p models.Procedure
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "invalid json"})
+			writeProcedureJSONError(w, err)
 			return
 		}
-		if err := db.Validate(p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
+		if err := db.Validate(p, true); err != nil {
+			writeProcedureValidationError(w, err)
 			return
 		}
 		if err := s.Store.CreateProcedure(&p); err != nil {
@@ -117,12 +124,12 @@ func (s *Server) handleProcedureByID(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		var p models.Procedure
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "invalid json"})
+			writeProcedureJSONError(w, err)
 			return
 		}
 		p.ID = id
-		if err := db.Validate(p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
+		if err := db.Validate(p, false); err != nil {
+			writeProcedureValidationError(w, err)
 			return
 		}
 		if err := s.Store.UpdateProcedure(&p); err != nil {
@@ -151,157 +158,24 @@ func (s *Server) handleProcedureByID(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 	}
 }
-func (s *Server) handleStudies(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		studies, err := s.Store.ListStudies()
-		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, studies)
-	case http.MethodPost:
-		var item models.StudyCatalog
-		if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "invalid json"})
-			return
-		}
-		if err := db.ValidateStudy(item); err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
-			return
-		}
-		if err := s.Store.CreateStudy(&item); err != nil {
-			if db.IsUniqueErr(err) {
-				writeJSON(w, 409, map[string]string{"error": "duplicate study code"})
-				return
-			}
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 201, item)
-	default:
-		w.WriteHeader(405)
-	}
-}
 
-func (s *Server) handleStudyByID(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/api/studies/")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		writeJSON(w, 400, map[string]string{"error": "invalid id"})
+func writeProcedureValidationError(w http.ResponseWriter, err error) {
+	if invalid, ok := err.(*models.FieldError); ok {
+		writeOrderError(w, http.StatusBadRequest, invalid.Message, invalid.Field)
 		return
 	}
-	switch r.Method {
-	case http.MethodPut:
-		var item models.StudyCatalog
-		if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "invalid json"})
-			return
-		}
-		item.ID = id
-		if err := db.ValidateStudy(item); err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
-			return
-		}
-		if err := s.Store.UpdateStudy(&item); err != nil {
-			if err == sql.ErrNoRows {
-				writeJSON(w, 404, map[string]string{"error": "study not found"})
-				return
-			}
-			if db.IsUniqueErr(err) {
-				writeJSON(w, 409, map[string]string{"error": "duplicate study code"})
-				return
-			}
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, item)
-	case http.MethodDelete:
-		if err := s.Store.DeleteStudy(id); err != nil {
-			if err == sql.ErrNoRows {
-				writeJSON(w, 404, map[string]string{"error": "study not found"})
-				return
-			}
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		w.WriteHeader(204)
-	default:
-		w.WriteHeader(405)
-	}
-}
-func (s *Server) handleProjections(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		items, err := s.Store.ListProjections()
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, items)
-
-	case http.MethodPost:
-		var proj models.Projection
-		if err := json.NewDecoder(r.Body).Decode(&proj); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
-			return
-		}
-		if err := db.ValidateProjection(proj); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		if err := s.Store.CreateProjection(&proj); err != nil {
-			if db.IsUniqueErr(err) {
-				writeJSON(w, http.StatusConflict, map[string]string{"error": "projection already exists"})
-				return
-			}
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusCreated, proj)
-
-	default:
-		w.WriteHeader(http.StatusMethodNotAllowed)
-	}
+	writeOrderError(w, http.StatusBadRequest, err.Error(), "")
 }
 
-func (s *Server) handleProjectionByID(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/api/projections/")
-	id, err := strconv.ParseInt(strings.TrimSpace(idStr), 10, 64)
-	if err != nil || id <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid projection id"})
+func writeProcedureJSONError(w http.ResponseWriter, err error) {
+	var typeError *json.UnmarshalTypeError
+	if errors.As(err, &typeError) && typeError.Field != "" {
+		writeOrderError(w, http.StatusBadRequest, "invalid field type", typeError.Field)
 		return
 	}
-
-	switch r.Method {
-	case http.MethodPut:
-		var proj models.Projection
-		if err := json.NewDecoder(r.Body).Decode(&proj); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
-			return
-		}
-		proj.ID = id
-		if err := db.ValidateProjection(proj); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		if err := s.Store.UpdateProjection(proj); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, proj)
-
-	case http.MethodDelete:
-		if err := s.Store.DeleteProjection(id); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-
-	default:
-		w.WriteHeader(http.StatusMethodNotAllowed)
-	}
+	writeOrderError(w, http.StatusBadRequest, "invalid json", "")
 }
+
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(405)
@@ -324,7 +198,7 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	}
 	count := 0
 	for _, p := range procs {
-		if p.AccessionNumber == "" || p.PatientID == "" || p.PatientName == "" {
+		if db.Validate(p, false) != nil {
 			continue
 		}
 		if _, err := s.Store.UpsertByAccession(p); err == nil {

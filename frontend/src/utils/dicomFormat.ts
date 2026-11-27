@@ -1,3 +1,10 @@
+import type { TagCatalog } from "../types/symList";
+
+export function dicomMaxLength(tags: TagCatalog, field: string) {
+  const rule = tags[field]?.rules;
+  return rule?.unit === "bytes" ? rule.maxLength : undefined;
+}
+
 export function displayDate(date: string) {
   return /^\d{8}$/.test(date)
     ? [date.slice(6), date.slice(4, 6), date.slice(0, 4)].join("/")

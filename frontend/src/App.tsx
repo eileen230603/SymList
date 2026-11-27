@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import DicomInspector from "./DicomInspector";
 import "./App.css";
 
 import type {
@@ -9,6 +10,7 @@ import type {
   Procedure,
   Projection,
   StudyCatalog,
+  TagCatalog,
 } from "./types/symList";
 
 import { DEFAULT_CONFIG, emptyProc, emptyStudy, pages } from "./constants/dicom";
@@ -18,6 +20,7 @@ import {
   deleteProcedure,
   deleteStudy,
   getConfig,
+  getDICOMTags,
   getProcedures,
   getProjections,
   getStudies,
@@ -61,6 +64,8 @@ function Icon({ name }: { name: string }) {
 function App() {
   const [view, setView] = useState<Page>("Worklist");
   const [procedures, setProcedures] = useState<Procedure[]>([]);
+  const [tags, setTags] = useState<TagCatalog>({});
+  const [inspection, setInspection] = useState<{ id: number; accession: string }>();
   const [form, setForm] = useState<Procedure>(emptyProc);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
@@ -86,6 +91,9 @@ function App() {
 
   useEffect(() => {
     let active = true;
+    void getDICOMTags().then(value => { if (active) setTags(value); }).catch(() => {
+      if (active) setNotice({ text: "No se pudo cargar el diccionario DICOM.", error: true });
+    });
     const showError = (error: Error) => {
       if (!active) return;
       setNotice({
@@ -361,6 +369,7 @@ function App() {
             onDateChange={setDate}
             onPageChange={setPage}
             onEdit={openProcedure}
+            onInspect={(id, accession) => setInspection({ id, accession })}
             onDelete={remove}
             renderSearchIcon={() => <Icon name="search" />}
           />
@@ -369,6 +378,7 @@ function App() {
         {view === "Procedimientos" && (
           <ProceduresView
             form={form}
+            tags={tags}
             editingId={editingId}
             studies={studies}
             projections={projections}
@@ -394,6 +404,7 @@ function App() {
           />
         )}
       </main>
+      {inspection && <DicomInspector id={inspection.id} accession={inspection.accession} onClose={() => setInspection(undefined)} />}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type {
   Procedure,
   Projection,
   StudyCatalog,
+  TagCatalog,
 } from "../types/symList";
 
 export async function request<T>(
@@ -21,13 +22,14 @@ export async function request<T>(
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || "HTTP " + res.status);
+    throw new Error(data.tag && data.vr ? data.error + " · " + data.tag + " · " + data.vr : data.error || "HTTP " + res.status);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 // Procedimientos
 export const getProcedures = () => request<Procedure[]>("/api/procedures");
+export const getDICOMTags = () => request<TagCatalog>("/api/dicom/tags");
 
 export const saveProcedure = (
   payload: Procedure,

@@ -17,6 +17,7 @@ type WorklistViewProps = {
   onDateChange: (value: string) => void;
   onPageChange: (nextPage: number) => void;
   onEdit: (row: Procedure) => void;
+  onInspect: (id: number, accession: string) => void;
   onDelete: (row: Procedure) => void;
   renderSearchIcon: () => React.ReactNode;
 };
@@ -36,6 +37,7 @@ export function WorklistView({
   onDateChange,
   onPageChange,
   onEdit,
+  onInspect,
   onDelete,
   renderSearchIcon,
 }: WorklistViewProps) {
@@ -202,6 +204,7 @@ export function WorklistView({
                       >
                         Editar
                       </button>
+                      {row.id !== undefined && <button type="button" className="text-button" onClick={() => onInspect(row.id!, row.accessionNumber)}>Ver datos DICOM</button>}
                       <button
                         type="button"
                         className="text-button danger"
@@ -216,7 +219,7 @@ export function WorklistView({
               ))}
               {visible.length === 0 && (
                 <tr>
-                  <td className="empty" colSpan={9}>
+                  <td className="empty" colSpan={11}>
                     Sin procedimientos para mostrar
                   </td>
                 </tr>

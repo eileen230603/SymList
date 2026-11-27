@@ -7,6 +7,13 @@ export type Projection = {
   active: boolean;
 };
 
+export type DICOMCode = { codeValue: string; codingSchemeDesignator: string; codingSchemeVersion?: string; codeMeaning: string };
+export type StudyReference = { referencedSOPClassUID: string; referencedSOPInstanceUID: string };
+export type TagCatalog = Record<string, {
+  tag: string; name: string; vr: string; presence?: string; inputRequired?: boolean; allowedValues?: string[];
+  rules: { maxLength?: number; unit?: string; format: string };
+}>;
+
 export type Procedure = {
   id?: number;
   patientId: string;
@@ -19,6 +26,15 @@ export type Procedure = {
   scheduledTime: string;
   procedureDescription: string;
   scheduledStationAETitle: string;
+  referringPhysicianName?: string;
+  studyInstanceUID?: string;
+  requestedProcedureId?: string;
+  requestedProcedurePriority?: string;
+  scheduledProcedureStepId?: string;
+  scheduledProcedureStepDescription?: string;
+  requestedProcedureCode?: DICOMCode | null;
+  scheduledProtocolCodes?: DICOMCode[];
+  referencedStudies?: StudyReference[];
   studyId?: number | null;
   studyCode?: string;
   projectionIds?: number[];
@@ -47,15 +63,7 @@ export type Notice = {
   error?: boolean;
 };
 
-export type FieldKey = Exclude<
-  keyof Procedure,
-  | "id"
-  | "procedureDescription"
-  | "studyId"
-  | "studyCode"
-  | "projectionIds"
-  | "projections"
->;
+export type FieldKey = { [K in keyof Procedure]-?: Exclude<Procedure[K], undefined> extends string ? K : never }[keyof Procedure];
 
 export type ProcedureField = {
   key: FieldKey;

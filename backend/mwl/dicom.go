@@ -7,27 +7,19 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+
+	"symphony-worklist/backend/models"
 )
 
-type ProjectionItem struct {
-	Code string
-	Name string
-}
+const explicitLittleEndian = "1.2.840.10008.1.2.1"
 
-type PatientProcedure struct {
-	PatientID               string
-	PatientName             string
-	BirthDate               string
-	Sex                     string
-	AccessionNumber         string
-	StudyCode               string
-	StudyName               string
-	Projections             []ProjectionItem
-	Modality                string
-	ScheduledDate           string
-	ScheduledTime           string
-	ProcedureDescription    string
-	ScheduledStationAETitle string
+func longExplicitVR(vr string) bool {
+	switch vr {
+	case "AE", "AS", "AT", "CS", "DA", "DS", "DT", "FL", "FD", "IS", "LO", "LT", "PN", "SH", "SL", "SS", "ST", "TM", "UI", "UL", "US":
+		return false
+	default:
+		return true
+	}
 }
 
 func uid(prefix string) string {
@@ -36,8 +28,6 @@ func uid(prefix string) string {
 	return fmt.Sprintf("%s.%d.%d.%d", prefix, binary.BigEndian.Uint32(b[0:4]), binary.BigEndian.Uint32(b[4:8]), b[0])
 }
 
-// deterministicUID genera un UID estable a partir de una clave (por ejemplo AccessionNumber),
-// manteniendo la misma identidad del estudio al regenerar archivos .wl.
 func deterministicUID(prefix, key string) string {
 	cleanKey := strings.TrimSpace(key)
 	if cleanKey == "" {
@@ -70,7 +60,7 @@ func elem(tag uint32, vr, value string) []byte {
 	_ = binary.Write(buf, binary.LittleEndian, g)
 	_ = binary.Write(buf, binary.LittleEndian, e)
 	buf.WriteString(vr)
-	if vr == "OB" {
+	if longExplicitVR(vr) {
 		buf.Write([]byte{0, 0})
 		_ = binary.Write(buf, binary.LittleEndian, uint32(len(v)))
 	} else {
@@ -94,73 +84,27 @@ func seq(tag uint32, items ...[]byte) []byte {
 	buf.Write([]byte{0x00, 0x00})                                  // reserved
 	_ = binary.Write(buf, binary.LittleEndian, uint32(0xFFFFFFFF)) // undefined length
 	for _, it := range items {
-		// item tag FFFE,E000 undefined length
 		_ = binary.Write(buf, binary.LittleEndian, uint16(0xFFFE))
 		_ = binary.Write(buf, binary.LittleEndian, uint16(0xE000))
 		_ = binary.Write(buf, binary.LittleEndian, uint32(0xFFFFFFFF))
 		buf.Write(it)
-		// item delimitation
 		_ = binary.Write(buf, binary.LittleEndian, uint16(0xFFFE))
 		_ = binary.Write(buf, binary.LittleEndian, uint16(0xE00D))
 		_ = binary.Write(buf, binary.LittleEndian, uint32(0))
 	}
-	// sequence delimitation
 	_ = binary.Write(buf, binary.LittleEndian, uint16(0xFFFE))
 	_ = binary.Write(buf, binary.LittleEndian, uint16(0xE0DD))
 	_ = binary.Write(buf, binary.LittleEndian, uint32(0))
 	return buf.Bytes()
 }
 
-func codeSequenceItem(codeValue, schemeDesignator, codeMeaning string) []byte {
-	var item bytes.Buffer
-	item.Write(elemText(0x00080100, "SH", codeValue))        // Code Value
-	item.Write(elemText(0x00080102, "SH", schemeDesignator)) // Coding Scheme Designator
-	item.Write(elemText(0x00080104, "LO", codeMeaning))      // Code Meaning
-	return item.Bytes()
-}
-
-func formatProjectionLabels(projections []ProjectionItem) string {
-	var labels []string
-	for _, pr := range projections {
-		code := strings.TrimSpace(pr.Code)
-		name := strings.TrimSpace(pr.Name)
-		switch {
-		case code != "" && name != "" && !strings.EqualFold(code, name):
-			labels = append(labels, fmt.Sprintf("%s (%s)", code, name))
-		case code != "":
-			labels = append(labels, code)
-		case name != "":
-			labels = append(labels, name)
-		}
-	}
-	return strings.Join(labels, ", ")
-}
-
-func buildSPSDescription(p PatientProcedure) string {
-	baseDesc := strings.TrimSpace(p.ProcedureDescription)
-	if baseDesc == "" {
-		baseDesc = strings.TrimSpace(p.StudyName)
-	}
-	if baseDesc == "" {
-		baseDesc = strings.TrimSpace(p.StudyCode)
-	}
-	projSummary := formatProjectionLabels(p.Projections)
-	if projSummary == "" {
-		return baseDesc
-	}
-	if baseDesc == "" {
-		return projSummary
-	}
-	return fmt.Sprintf("%s — %s", baseDesc, projSummary)
-}
-
 func buildFileMeta(sopClassUID, sopInstanceUID string) []byte {
 	var meta bytes.Buffer
-	meta.Write(elem(0x00020001, "OB", "\x00\x01")) // File Meta Information Version
+	meta.Write(elem(0x00020001, "OB", "\x00\x01"))
 	meta.Write(elemText(0x00020002, "UI", sopClassUID))
 	meta.Write(elemText(0x00020003, "UI", sopInstanceUID))
-	meta.Write(elemText(0x00020010, "UI", "1.2.840.10008.1.2.1")) // Explicit VR Little Endian
-	meta.Write(elemText(0x00020012, "UI", "1.2.40.0.13.1.1"))     // Implementation Class UID
+	meta.Write(elemText(0x00020010, "UI", explicitLittleEndian))
+	meta.Write(elemText(0x00020012, "UI", "1.2.40.0.13.1.1"))
 	meta.Write(elemText(0x00020013, "SH", "SYMPHONY1"))
 
 	metaBytes := meta.Bytes()
@@ -174,87 +118,94 @@ func buildFileMeta(sopClassUID, sopInstanceUID string) []byte {
 	return buf.Bytes()
 }
 
-func BuildMWL(p PatientProcedure) ([]byte, error) {
-	sopClass := "1.2.840.10008.5.1.4.31" // Modality Worklist Information Model - FIND
-	sopInst := deterministicUID("1.2.826.0.1.3680043.10.5432.0", p.AccessionNumber)
-	studyUID := deterministicUID("1.2.826.0.1.3680043.10.5432.1", p.AccessionNumber)
+func writeValue(out *bytes.Buffer, field, value string) {
+	tag := models.DICOMTags[field]
+	out.Write(elemText(tag.Number, tag.VR, value))
+}
 
-	reqDesc := strings.TrimSpace(p.ProcedureDescription)
-	if reqDesc == "" {
-		reqDesc = strings.TrimSpace(p.StudyName)
+func codeItem(code models.DICOMCode) []byte {
+	var item bytes.Buffer
+	writeValue(&item, "codeValue", code.Value)
+	writeValue(&item, "codingSchemeDesignator", code.Scheme)
+	if code.Version != "" {
+		writeValue(&item, "codingSchemeVersion", code.Version)
 	}
-	spsDesc := buildSPSDescription(p)
+	writeValue(&item, "codeMeaning", code.Meaning)
+	return item.Bytes()
+}
+
+func fallback(value, defaultValue string) string {
+	if strings.TrimSpace(value) == "" {
+		return defaultValue
+	}
+	return value
+}
+
+func BuildMWL(p models.Procedure) ([]byte, error) {
+	sopClass := "1.2.840.10008.5.1.4.31"
+	sopInst := deterministicUID("1.2.826.0.1.3680043.10.5432.0", p.AccessionNumber)
+	studyUID := strings.TrimSpace(p.StudyInstanceUID)
+	if studyUID == "" {
+		studyUID = deterministicUID("1.2.826.0.1.3680043.10.5432.1", p.AccessionNumber)
+	}
+
+	details := p.DICOMDetails
+	if details == nil {
+		details = &models.DICOMDetails{}
+	}
 
 	var ds bytes.Buffer
-	ds.Write(elemText(0x00080005, "CS", "ISO_IR 192"))
-	ds.Write(elemText(0x00080016, "UI", sopClass))
-	ds.Write(elemText(0x00080018, "UI", sopInst))
-	ds.Write(elemText(0x00080050, "SH", p.AccessionNumber))
-	ds.Write(seq(0x00081110)) // Referenced Study Sequence
-	ds.Write(seq(0x00081120)) // Referenced Patient Sequence
-	ds.Write(elemText(0x00100010, "PN", p.PatientName))
-	ds.Write(elemText(0x00100020, "LO", p.PatientID))
-	ds.Write(elemText(0x00100030, "DA", p.BirthDate))
-	ds.Write(elemText(0x00100040, "CS", p.Sex))
-	ds.Write(elemText(0x0020000D, "UI", studyUID))
-	ds.Write(elemText(0x00321060, "LO", reqDesc)) // Requested Procedure Description
-
-	// Requested Procedure Code Sequence (0032,1064) si hay código de estudio asignado
-	if strings.TrimSpace(p.StudyCode) != "" {
-		meaning := strings.TrimSpace(p.StudyName)
-		if meaning == "" {
-			meaning = reqDesc
-		}
-		ds.Write(seq(0x00321064, codeSequenceItem(p.StudyCode, "SYMLIST", meaning)))
+	writeValue(&ds, "specificCharacterSet", "ISO_IR 192")
+	writeValue(&ds, "sopClassUID", sopClass)
+	writeValue(&ds, "sopInstanceUID", sopInst)
+	writeValue(&ds, "accessionNumber", p.AccessionNumber)
+	referrer := ""
+	if p.ReferringPhysicianName != nil {
+		referrer = *p.ReferringPhysicianName
+	}
+	writeValue(&ds, "referringPhysicianName", referrer)
+	studyItems := make([][]byte, 0, len(details.ReferencedStudies))
+	for _, ref := range details.ReferencedStudies {
+		var item bytes.Buffer
+		writeValue(&item, "referencedSOPClassUID", ref.ClassUID)
+		writeValue(&item, "referencedSOPInstanceUID", ref.InstanceUID)
+		studyItems = append(studyItems, item.Bytes())
+	}
+	ds.Write(seq(models.DICOMTags["referencedStudies"].Number, studyItems...))
+	ds.Write(seq(models.DICOMTags["referencedPatients"].Number))
+	writeValue(&ds, "patientName", p.PatientName)
+	writeValue(&ds, "patientId", p.PatientID)
+	writeValue(&ds, "birthDate", p.BirthDate)
+	writeValue(&ds, "sex", p.Sex)
+	writeValue(&ds, "studyInstanceUID", studyUID)
+	if p.ProcedureDescription != "" || details.RequestedProcedureCode == nil {
+		writeValue(&ds, "procedureDescription", p.ProcedureDescription)
+	}
+	if code := details.RequestedProcedureCode; code != nil {
+		ds.Write(seq(models.DICOMTags["requestedProcedureCode"].Number, codeItem(*code)))
 	}
 
-	ds.Write(elemText(0x00401001, "SH", p.AccessionNumber)) // Requested Procedure ID
-
-	// Scheduled Procedure Step Sequence (0040,0100)
 	var sps bytes.Buffer
-	sps.Write(elemText(0x00080060, "CS", p.Modality))
-	sps.Write(elemText(0x00400001, "AE", p.ScheduledStationAETitle))
-	sps.Write(elemText(0x00400002, "DA", p.ScheduledDate))
-	sps.Write(elemText(0x00400003, "TM", p.ScheduledTime))
-	sps.Write(elemText(0x00400007, "LO", spsDesc))
-	sps.Write(elemText(0x00400009, "SH", p.AccessionNumber)) // SPS ID
-
-	// Scheduled Protocol Code Sequence (0040,0008) con las proyecciones seleccionadas
-	
-	// Scheduled Protocol Code Sequence (0040,0008)
-	var protoItems [][]byte
-	studyCode := strings.TrimSpace(p.StudyCode)
-	studyMeaning := strings.TrimSpace(p.StudyName)
-	if studyMeaning == "" {
-		studyMeaning = reqDesc
+	writeValue(&sps, "modality", p.Modality)
+	writeValue(&sps, "scheduledStationAETitle", p.ScheduledStationAETitle)
+	writeValue(&sps, "scheduledDate", p.ScheduledDate)
+	writeValue(&sps, "scheduledTime", p.ScheduledTime)
+	writeValue(&sps, "scheduledPerformingPhysicianName", "")
+	stepDescription := fallback(details.ScheduledProcedureStepDescription, p.ProcedureDescription)
+	if stepDescription != "" || len(details.ScheduledProtocolCodes) == 0 {
+		writeValue(&sps, "scheduledProcedureStepDescription", stepDescription)
 	}
-	if studyMeaning == "" {
-		studyMeaning = studyCode
-	}
-
-	// Si hay código de menú/estudio (ej. FCR700F-0000), incluirlo en ScheduledProtocolCodeSequence
-	if studyCode != "" {
-		protoItems = append(protoItems, codeSequenceItem(studyCode, "SYMLIST", studyMeaning))
-	}
-
-	// Agregar también las proyecciones seleccionadas si existen
-	for _, pr := range p.Projections {
-		code := strings.TrimSpace(pr.Code)
-		if code == "" || strings.EqualFold(code, studyCode) {
-			continue
+	if len(details.ScheduledProtocolCodes) > 0 {
+		items := make([][]byte, 0, len(details.ScheduledProtocolCodes))
+		for _, code := range details.ScheduledProtocolCodes {
+			items = append(items, codeItem(code))
 		}
-		meaning := strings.TrimSpace(pr.Name)
-		if meaning == "" {
-			meaning = code
-		}
-		protoItems = append(protoItems, codeSequenceItem(code, "SYMLIST_PROJ", meaning))
+		sps.Write(seq(models.DICOMTags["scheduledProtocolCodes"].Number, items...))
 	}
-
-	if len(protoItems) > 0 {
-		sps.Write(seq(0x00400008, protoItems...))
-	}
-
-	ds.Write(seq(0x00400100, sps.Bytes()))
+	writeValue(&sps, "scheduledProcedureStepId", fallback(details.ScheduledProcedureStepID, p.AccessionNumber))
+	ds.Write(seq(models.DICOMTags["scheduledProcedureStepSequence"].Number, sps.Bytes()))
+	writeValue(&ds, "requestedProcedureId", fallback(details.RequestedProcedureID, p.AccessionNumber))
+	writeValue(&ds, "requestedProcedurePriority", details.RequestedProcedurePriority)
 
 	file := bytes.NewBuffer(nil)
 	file.Write(make([]byte, 128))
