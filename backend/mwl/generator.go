@@ -55,12 +55,22 @@ func GenerateAll(root, aet string, procedures []models.Procedure) error {
 }
 
 func WriteProcedure(dir string, p models.Procedure) error {
+	var projs []ProjectionItem
+	for _, pr := range p.Projections {
+		projs = append(projs, ProjectionItem{
+			Code: pr.Code,
+			Name: pr.Name,
+		})
+	}
+
 	pp := PatientProcedure{
 		PatientID:               p.PatientID,
 		PatientName:             p.PatientName,
 		BirthDate:               p.BirthDate,
 		Sex:                     p.Sex,
 		AccessionNumber:         p.AccessionNumber,
+		StudyCode:               p.StudyCode,
+		Projections:             projs,
 		Modality:                p.Modality,
 		ScheduledDate:           p.ScheduledDate,
 		ScheduledTime:           p.ScheduledTime,
