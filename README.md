@@ -105,6 +105,7 @@ Las órdenes nuevas requieren ID y nombre del paciente, modalidad, fecha, hora y
 
 - `requestedProcedureCode` es un objeto opcional y se escribe como el único ítem de **Requested Procedure Code Sequence** `(0032,1064)`.
 - `scheduledProtocolCodes` es una lista opcional de protocolos o proyecciones. Se escribe como **Scheduled Protocol Code Sequence** `(0040,0008)`, dentro del único ítem de **Scheduled Procedure Step Sequence** `(0040,0100)`. Cada código tiene `codeValue` (0008,0100 · SH), `codingSchemeDesignator` (0008,0102 · SH), `codeMeaning` (0008,0104 · LO) y, opcionalmente, `codingSchemeVersion` (0008,0103 · SH). Envía los valores acordados entre el centro y la modalidad. SymList no asigna códigos de protocolo.
+- El catálogo de estudios y proyecciones conserva sus asociaciones en SQLite. Para transmitir un código del catálogo por DICOM, indícalo en los campos de códigos DICOM con el esquema acordado para el equipo.
 - `referencedStudies` es una lista opcional para **Referenced Study Sequence** `(0008,1110)`. Cada elemento contiene los UID de una instancia que ya existe, `referencedSOPClassUID` (0008,1150 · UI) y `referencedSOPInstanceUID` (0008,1155 · UI). Una orden sin referencias genera una secuencia vacía.
 - Una orden necesita descripción o código del procedimiento. El paso necesita una descripción propia, la descripción de la orden o al menos un código de protocolo. Un error en una secuencia puede indicar una ruta como `scheduledProtocolCodes[0].codeValue`.
 

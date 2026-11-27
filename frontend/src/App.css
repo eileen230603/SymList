@@ -221,3 +221,230 @@ tbody tr:hover { background: #f9fbfd; }
   .dicom-inspector { padding: 14px; }
   .dicom-entry { grid-template-columns: minmax(68px, .65fr) minmax(90px, 1fr); }
 }
+
+.combo-box {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.combo-box .combo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+}
+
+.combo-box .combo-picker {
+  flex: 0 0 36px;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+  cursor: pointer;
+  outline: none;
+}
+
+.combo-box .combo-picker::-webkit-datetime-edit {
+  display: none;
+}
+
+/* Controla el tamaño real del ícono dentro del botón de 36px */
+.combo-box .combo-picker::-webkit-calendar-picker-indicator {
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  padding: 0;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.select-combo {
+  position: relative;
+  overflow: visible;
+}
+
+.combo-arrow {
+  flex: 0 0 36px;
+  width: 36px;
+  border: 0;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.combo-arrow:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.combo-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+}
+
+.combo-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combo-option:hover {
+  background: #f1f5f9;
+}
+
+.combo-option.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.combo-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.combo-option.active .combo-code {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.field-label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.projections-box {
+  border: 1px solid #d8dee9;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fafbfd;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.projections-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.projection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 0.88rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.projection-chip input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.projection-chip.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.projection-code {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.projection-name {
+  color: #334155;
+}
+
+.projection-mod {
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.projections-empty {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #64748b;
+}
+
+.quick-projection-bar {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e5e7eb;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.quick-projection-bar input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.quick-add-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .quick-projection-bar {
+    grid-template-columns: 1fr;
+  }
+}
