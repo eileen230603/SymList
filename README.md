@@ -37,9 +37,48 @@ Desde `ris-simulado`, ejecuta `go run .`. En SymList guarda `http://[::1]:8082/a
 - CRUD de procedimientos desde la UI. `AccessionNumber` es único (sin duplicados).
 - Al crear, editar, eliminar o sincronizar se regeneran los archivos `.wl` en `mwl/<AE Title>/`.
 
+## API de consulta del Worklist
+
+1. En SymList, abre **Configuración → API del Worklist** y pulsa **Generar API key**.
+2. Guarda la clave en el gestor de secretos y configúrala como `SYMLIST_WORKLIST_API_KEY` en el entorno del backend. Reinicia el backend para aplicarla.
+3. Configura la aplicación externa con la misma clave. En PowerShell, con ese secreto cargado en el entorno del cliente, consulta:
+
+```powershell
+Invoke-RestMethod -Uri 'http://localhost:8081/api/worklist' -Headers @{ 'X-API-Key' = $env:SYMLIST_WORKLIST_API_KEY }
+```
+
+`200` devuelve una lista JSON de los procedimientos del Worklist, incluida una lista vacía cuando no hay registros. `401` indica una clave ausente o incorrecta y `503` indica que el servidor aún no tiene configurada la clave de lectura. Usa una clave distinta de `SYMLIST_API_KEY`, que autoriza el ingreso de órdenes.
+
+Para acceso externo, publica únicamente `GET /api/worklist` mediante un proxy HTTPS. Mantén las rutas internas de la UI, entre ellas `/api/procedures`, en la red de confianza.
+
 ## API receptora de órdenes
 
-Define `SYMLIST_API_KEY` en el entorno del backend antes de arrancarlo. Envía `POST http://localhost:8081/api/orders` con `X-API-Key` y `Content-Type: application/json`. Usa HTTPS al enviar datos reales fuera de localhost.
+### Generar y configurar la API key
+
+Desde la raíz del repositorio, usa PowerShell para generar una clave aleatoria de 256 bits y arrancar el backend con ella en la misma sesión. El comando de generación guarda la clave en el entorno del proceso sin imprimirla.
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+$env:SYMLIST_API_KEY = [Convert]::ToBase64String($bytes)
+Set-Location backend
+go run .
+```
+
+Para conservar la misma clave entre reinicios, guárdala en el gestor de secretos del entorno e inyéctala al arrancar el backend y el cliente autorizado. Mantén una clave distinta por ambiente y fuera del repositorio, del frontend y de los logs. Usa HTTPS fuera de localhost.
+
+El backend admite una clave activa por instancia para `POST /api/orders`. Para rotarla, genera otra, actualiza el secreto del servidor, reinicia el backend y configura el cliente con la clave nueva. La clave anterior devolverá `401` después del cambio.
+
+### Enviar una orden de prueba
+
+Guarda el JSON de ejemplo como `orden-prueba.json`. Desde una terminal con la misma clave cargada en `SYMLIST_API_KEY`, ejecuta:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/api/orders' `
+  -Headers @{ 'X-API-Key' = $env:SYMLIST_API_KEY } `
+  -ContentType 'application/json' -InFile 'orden-prueba.json'
+```
 
 ```json
 {
@@ -76,7 +115,7 @@ Cuando el rechazo se puede atribuir a un campo, la respuesta incluye su nombre J
 {"status":"failed","field":"birthDate","tag":"(0010,0030)","vr":"DA","error":"birthDate must not be after scheduledDate"}
 ```
 
-Desde `backend`, ejecuta `go test ./...` para probar el contrato con SQLite temporal, solicitudes inválidas y órdenes concurrentes.
+Desde `backend`, ejecuta `go test ./...` para probar el contrato con SQLite temporal, solicitudes inválidas y órdenes concurrentes. Ejecuta `go test ./api -run '^TestReceiveOrders$' -count=1` para verificar el ingreso de órdenes, incluyendo los casos de clave válida, incorrecta, ausente y sin configuración en el servidor. Las pruebas usan su propia clave y no requieren iniciar el servicio.
 
 ### Mapeo DICOM Modality Worklist
 

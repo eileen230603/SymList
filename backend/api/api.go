@@ -31,6 +31,7 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/procedures", s.handleProcedures)
 	mux.HandleFunc("/api/orders", s.handleOrders)
+	mux.HandleFunc("GET /api/worklist", s.handleWorklist)
 	mux.HandleFunc("GET /api/dicom/tags", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, models.DICOMTags)
 	})

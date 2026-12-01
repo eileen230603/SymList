@@ -1,8 +1,6 @@
 package api
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -85,9 +83,7 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusServiceUnavailable, "order integration unavailable", "")
 		return
 	}
-	expected := sha256.Sum256([]byte(key))
-	actual := sha256.Sum256([]byte(r.Header.Get("X-API-Key")))
-	if subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 {
+	if !matchesAPIKey(key, r) {
 		fail(http.StatusUnauthorized, "invalid API key", "")
 		return
 	}
