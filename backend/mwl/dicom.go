@@ -6,7 +6,20 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+
+	"symphony-worklist/backend/models"
 )
+
+const explicitLittleEndian = "1.2.840.10008.1.2.1"
+
+func longExplicitVR(vr string) bool {
+	switch vr {
+	case "AE", "AS", "AT", "CS", "DA", "DS", "DT", "FL", "FD", "IS", "LO", "LT", "PN", "SH", "SL", "SS", "ST", "TM", "UI", "UL", "US":
+		return false
+	default:
+		return true
+	}
+}
 
 func uid(prefix string) string {
 	b := make([]byte, 8)
@@ -34,7 +47,7 @@ func elem(tag uint32, vr, value string) []byte {
 	_ = binary.Write(buf, binary.LittleEndian, g)
 	_ = binary.Write(buf, binary.LittleEndian, e)
 	buf.WriteString(vr)
-	if vr == "OB" {
+	if longExplicitVR(vr) {
 		buf.Write([]byte{0, 0})
 		_ = binary.Write(buf, binary.LittleEndian, uint32(len(v)))
 	} else {
@@ -80,8 +93,8 @@ func buildFileMeta(sopClassUID, sopInstanceUID string) []byte {
 	meta.Write(elem(0x00020001, "OB", "\x00\x01")) // File Meta Information Version
 	meta.Write(elemText(0x00020002, "UI", sopClassUID))
 	meta.Write(elemText(0x00020003, "UI", sopInstanceUID))
-	meta.Write(elemText(0x00020010, "UI", "1.2.840.10008.1.2.1")) // Explicit VR Little Endian
-	meta.Write(elemText(0x00020012, "UI", "1.2.40.0.13.1.1"))     // Implementation Class UID (DCMTK-like arbitrary)
+	meta.Write(elemText(0x00020010, "UI", explicitLittleEndian))
+	meta.Write(elemText(0x00020012, "UI", "1.2.40.0.13.1.1")) // Implementation Class UID (DCMTK-like arbitrary)
 	meta.Write(elemText(0x00020013, "SH", "SYMPHONY1"))
 
 	metaBytes := meta.Bytes()
@@ -99,35 +112,89 @@ func buildFileMeta(sopClassUID, sopInstanceUID string) []byte {
 	return buf.Bytes()
 }
 
-func BuildMWL(p PatientProcedure) ([]byte, error) {
-	sopClass := "1.2.840.10008.5.1.4.31" // Modality Worklist Information Model - FIND
+func writeValue(out *bytes.Buffer, field, value string) {
+	tag := models.DICOMTags[field]
+	out.Write(elemText(tag.Number, tag.VR, value))
+}
+
+func codeItem(code models.DICOMCode) []byte {
+	var item bytes.Buffer
+	writeValue(&item, "codeValue", code.Value)
+	writeValue(&item, "codingSchemeDesignator", code.Scheme)
+	if code.Version != "" {
+		writeValue(&item, "codingSchemeVersion", code.Version)
+	}
+	writeValue(&item, "codeMeaning", code.Meaning)
+	return item.Bytes()
+}
+
+func fallback(value, defaultValue string) string {
+	if strings.TrimSpace(value) == "" {
+		return defaultValue
+	}
+	return value
+}
+
+func BuildMWL(p models.Procedure) ([]byte, error) {
+	sopClass := "1.2.840.10008.5.1.4.31"
 	sopInst := uid("1.2.826.0.1.3680043.10.5432")
-	studyUID := uid("1.2.826.0.1.3680043.10.5432.1")
+	details := p.DICOMDetails
+	if details == nil {
+		details = &models.DICOMDetails{}
+	}
 
 	var ds bytes.Buffer
-	ds.Write(elemText(0x00080005, "CS", "ISO_IR 192"))
-	ds.Write(elemText(0x00080016, "UI", sopClass))
-	ds.Write(elemText(0x00080018, "UI", sopInst))
-	ds.Write(elemText(0x00080050, "SH", p.AccessionNumber))
-	ds.Write(seq(0x00081110)) // Referenced Study Sequence
-	ds.Write(seq(0x00081120)) // Referenced Patient Sequence
-	ds.Write(elemText(0x00100010, "PN", p.PatientName))
-	ds.Write(elemText(0x00100020, "LO", p.PatientID))
-	ds.Write(elemText(0x00100030, "DA", p.BirthDate))
-	ds.Write(elemText(0x00100040, "CS", p.Sex))
-	ds.Write(elemText(0x0020000D, "UI", studyUID))
-	ds.Write(elemText(0x00321060, "LO", p.ProcedureDescription)) // Requested Procedure Description
-	ds.Write(elemText(0x00401001, "SH", p.AccessionNumber))      // Requested Procedure ID
+	writeValue(&ds, "specificCharacterSet", "ISO_IR 192")
+	writeValue(&ds, "sopClassUID", sopClass)
+	writeValue(&ds, "sopInstanceUID", sopInst)
+	writeValue(&ds, "accessionNumber", p.AccessionNumber)
+	referrer := ""
+	if p.ReferringPhysicianName != nil {
+		referrer = *p.ReferringPhysicianName
+	}
+	writeValue(&ds, "referringPhysicianName", referrer)
+	studyItems := make([][]byte, 0, len(details.ReferencedStudies))
+	for _, ref := range details.ReferencedStudies {
+		var item bytes.Buffer
+		writeValue(&item, "referencedSOPClassUID", ref.ClassUID)
+		writeValue(&item, "referencedSOPInstanceUID", ref.InstanceUID)
+		studyItems = append(studyItems, item.Bytes())
+	}
+	ds.Write(seq(models.DICOMTags["referencedStudies"].Number, studyItems...))
+	ds.Write(seq(models.DICOMTags["referencedPatients"].Number))
+	writeValue(&ds, "patientName", p.PatientName)
+	writeValue(&ds, "patientId", p.PatientID)
+	writeValue(&ds, "birthDate", p.BirthDate)
+	writeValue(&ds, "sex", p.Sex)
+	writeValue(&ds, "studyInstanceUID", p.StudyInstanceUID)
+	if p.ProcedureDescription != "" || details.RequestedProcedureCode == nil {
+		writeValue(&ds, "procedureDescription", p.ProcedureDescription)
+	}
+	if code := details.RequestedProcedureCode; code != nil {
+		ds.Write(seq(models.DICOMTags["requestedProcedureCode"].Number, codeItem(*code)))
+	}
 
-	// Scheduled Procedure Step Sequence
 	var sps bytes.Buffer
-	sps.Write(elemText(0x00080060, "CS", p.Modality))
-	sps.Write(elemText(0x00400001, "AE", p.ScheduledStationAETitle))
-	sps.Write(elemText(0x00400002, "DA", p.ScheduledDate))
-	sps.Write(elemText(0x00400003, "TM", p.ScheduledTime))
-	sps.Write(elemText(0x00400007, "LO", p.ProcedureDescription))
-	sps.Write(elemText(0x00400009, "SH", p.AccessionNumber)) // SPS ID
-	ds.Write(seq(0x00400100, sps.Bytes()))
+	writeValue(&sps, "modality", p.Modality)
+	writeValue(&sps, "scheduledStationAETitle", p.ScheduledStationAETitle)
+	writeValue(&sps, "scheduledDate", p.ScheduledDate)
+	writeValue(&sps, "scheduledTime", p.ScheduledTime)
+	writeValue(&sps, "scheduledPerformingPhysicianName", "")
+	stepDescription := fallback(details.ScheduledProcedureStepDescription, p.ProcedureDescription)
+	if stepDescription != "" || len(details.ScheduledProtocolCodes) == 0 {
+		writeValue(&sps, "scheduledProcedureStepDescription", stepDescription)
+	}
+	if len(details.ScheduledProtocolCodes) > 0 {
+		items := make([][]byte, 0, len(details.ScheduledProtocolCodes))
+		for _, code := range details.ScheduledProtocolCodes {
+			items = append(items, codeItem(code))
+		}
+		sps.Write(seq(models.DICOMTags["scheduledProtocolCodes"].Number, items...))
+	}
+	writeValue(&sps, "scheduledProcedureStepId", fallback(details.ScheduledProcedureStepID, p.AccessionNumber))
+	ds.Write(seq(models.DICOMTags["scheduledProcedureStepSequence"].Number, sps.Bytes()))
+	writeValue(&ds, "requestedProcedureId", fallback(details.RequestedProcedureID, p.AccessionNumber))
+	writeValue(&ds, "requestedProcedurePriority", details.RequestedProcedurePriority)
 
 	file := bytes.NewBuffer(nil)
 	file.Write(make([]byte, 128))
@@ -135,17 +202,4 @@ func BuildMWL(p PatientProcedure) ([]byte, error) {
 	file.Write(buildFileMeta(sopClass, sopInst))
 	file.Write(ds.Bytes())
 	return file.Bytes(), nil
-}
-
-type PatientProcedure struct {
-	PatientID               string
-	PatientName             string
-	BirthDate               string
-	Sex                     string
-	AccessionNumber         string
-	Modality                string
-	ScheduledDate           string
-	ScheduledTime           string
-	ProcedureDescription    string
-	ScheduledStationAETitle string
 }

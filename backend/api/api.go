@@ -2,10 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"symphony-worklist/backend/db"
 	"symphony-worklist/backend/emr"
@@ -17,6 +19,8 @@ type Server struct {
 	Store     *db.Store
 	MWLDir    string
 	MWLServer *mwl.Server
+	ordersMu  sync.Mutex
+	mwlMu     sync.RWMutex
 }
 
 func New(store *db.Store, mwlDir string, mwlServer *mwl.Server) *Server {
@@ -26,7 +30,16 @@ func New(store *db.Store, mwlDir string, mwlServer *mwl.Server) *Server {
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/procedures", s.handleProcedures)
+	mux.HandleFunc("/api/orders", s.handleOrders)
+	mux.HandleFunc("GET /api/dicom/tags", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, models.DICOMTags)
+	})
 	mux.HandleFunc("/api/procedures/", s.handleProcedureByID)
+	mux.HandleFunc("GET /api/procedures/{id}/dicom", s.handleDICOMInspection)
+	mux.HandleFunc("/api/studies", s.handleStudies)
+	mux.HandleFunc("/api/studies/", s.handleStudyByID)
+	mux.HandleFunc("/api/projections", s.handleProjections)
+	mux.HandleFunc("/api/projections/", s.handleProjectionByID)
 	mux.HandleFunc("/api/sync", s.handleSync)
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/mwl/status", s.handleMWLStatus)
@@ -36,7 +49,7 @@ func (s *Server) Routes() http.Handler {
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -53,6 +66,8 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 }
 
 func (s *Server) refreshMWLFiles() error {
+	s.mwlMu.Lock()
+	defer s.mwlMu.Unlock()
 	procs, err := s.Store.ListProcedures()
 	if err != nil {
 		return err
@@ -76,11 +91,11 @@ func (s *Server) handleProcedures(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var p models.Procedure
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "invalid json"})
+			writeProcedureJSONError(w, err)
 			return
 		}
-		if err := db.Validate(p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
+		if err := db.Validate(p, true); err != nil {
+			writeProcedureValidationError(w, err)
 			return
 		}
 		if err := s.Store.CreateProcedure(&p); err != nil {
@@ -109,12 +124,12 @@ func (s *Server) handleProcedureByID(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		var p models.Procedure
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": "invalid json"})
+			writeProcedureJSONError(w, err)
 			return
 		}
 		p.ID = id
-		if err := db.Validate(p); err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
+		if err := db.Validate(p, false); err != nil {
+			writeProcedureValidationError(w, err)
 			return
 		}
 		if err := s.Store.UpdateProcedure(&p); err != nil {
@@ -144,6 +159,23 @@ func (s *Server) handleProcedureByID(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func writeProcedureValidationError(w http.ResponseWriter, err error) {
+	if invalid, ok := err.(*models.FieldError); ok {
+		writeOrderError(w, http.StatusBadRequest, invalid.Message, invalid.Field)
+		return
+	}
+	writeOrderError(w, http.StatusBadRequest, err.Error(), "")
+}
+
+func writeProcedureJSONError(w http.ResponseWriter, err error) {
+	var typeError *json.UnmarshalTypeError
+	if errors.As(err, &typeError) && typeError.Field != "" {
+		writeOrderError(w, http.StatusBadRequest, "invalid field type", typeError.Field)
+		return
+	}
+	writeOrderError(w, http.StatusBadRequest, "invalid json", "")
+}
+
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(405)
@@ -166,7 +198,7 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	}
 	count := 0
 	for _, p := range procs {
-		if p.AccessionNumber == "" || p.PatientID == "" || p.PatientName == "" {
+		if db.Validate(p, false) != nil {
 			continue
 		}
 		if _, err := s.Store.UpsertByAccession(p); err == nil {

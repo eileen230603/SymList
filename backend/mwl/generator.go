@@ -21,14 +21,25 @@ func sanitize(name string) string {
 	return s
 }
 
-func GenerateAll(root, aet string, procedures []models.Procedure) error {
+func worklistDir(root, aet string) (string, error) {
 	if aet == "" {
 		aet = "SYMPHONYMWL"
 	}
-	if !filepath.IsLocal(aet) || filepath.Base(aet) != aet || strings.ContainsAny(aet, "/\\:") {
-		return fmt.Errorf("invalid worklist AE title %q", aet)
+	if aet == "." || !filepath.IsLocal(aet) || filepath.Base(aet) != aet || strings.ContainsAny(aet, "/\\:") {
+		return "", fmt.Errorf("invalid worklist AE title %q", aet)
 	}
-	dir := filepath.Join(root, aet)
+	return filepath.Join(root, aet), nil
+}
+
+func procedurePath(dir, accession string) string {
+	return filepath.Join(dir, sanitize(accession)+".wl")
+}
+
+func GenerateAll(root, aet string, procedures []models.Procedure) error {
+	dir, err := worklistDir(root, aet)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -55,27 +66,13 @@ func GenerateAll(root, aet string, procedures []models.Procedure) error {
 }
 
 func WriteProcedure(dir string, p models.Procedure) error {
-	pp := PatientProcedure{
-		PatientID:               p.PatientID,
-		PatientName:             p.PatientName,
-		BirthDate:               p.BirthDate,
-		Sex:                     p.Sex,
-		AccessionNumber:         p.AccessionNumber,
-		Modality:                p.Modality,
-		ScheduledDate:           p.ScheduledDate,
-		ScheduledTime:           p.ScheduledTime,
-		ProcedureDescription:    p.ProcedureDescription,
-		ScheduledStationAETitle: p.ScheduledStationAETitle,
-	}
-	data, err := BuildMWL(pp)
+	data, err := BuildMWL(p)
 	if err != nil {
 		return err
 	}
-	name := fmt.Sprintf("%s.wl", sanitize(p.AccessionNumber))
-	return os.WriteFile(filepath.Join(dir, name), data, 0o644)
+	return os.WriteFile(procedurePath(dir, p.AccessionNumber), data, 0o644)
 }
 
 func RemoveProcedure(dir string, accession string) {
-	name := fmt.Sprintf("%s.wl", sanitize(accession))
-	_ = os.Remove(filepath.Join(dir, name))
+	_ = os.Remove(procedurePath(dir, accession))
 }

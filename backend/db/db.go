@@ -2,11 +2,13 @@ package db
 
 import (
 	"database/sql"
-	"fmt"
+	"encoding/json"
+	"math/big"
 	"strings"
 
 	"symphony-worklist/backend/models"
 
+	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
 )
 
@@ -51,67 +53,229 @@ CREATE TABLE IF NOT EXISTS config (
 	dicom_port INTEGER NOT NULL DEFAULT 104,
 	use_simulated INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS study_catalog (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	code TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	modality TEXT NOT NULL DEFAULT '',
+	active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS projections (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	study_id INTEGER,
+	code TEXT NOT NULL,
+	name TEXT NOT NULL,
+	modality TEXT NOT NULL DEFAULT '',
+	active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS procedure_projections (
+	procedure_id INTEGER NOT NULL,
+	projection_id INTEGER NOT NULL,
+	PRIMARY KEY (procedure_id, projection_id),
+	FOREIGN KEY (procedure_id) REFERENCES procedures(id) ON DELETE CASCADE,
+	FOREIGN KEY (projection_id) REFERENCES projections(id) ON DELETE CASCADE
+);
 INSERT OR IGNORE INTO config(id, emr_url, ae_title, dicom_port, use_simulated)
 VALUES (1, '', 'SYMPHONYMWL', 104, 1);
 `
-	_, err := s.DB.Exec(schema)
-	return err
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schema); err != nil {
+		return err
+	}
+	for _, column := range []struct{ name, declaration string }{
+		{"referring_physician_name", "TEXT"}, {"study_instance_uid", "TEXT"}, {"dicom_details", "TEXT"},
+		{"study_id", "INTEGER"}, {"study_code", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		var exists bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('procedures') WHERE name = ?)`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := tx.Exec(`ALTER TABLE procedures ADD COLUMN ` + column.name + ` ` + column.declaration); err != nil {
+				return err
+			}
+		}
+	}
+	rows, err := tx.Query(`SELECT id FROM procedures WHERE study_instance_uid IS NULL OR study_instance_uid = ''`)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(`UPDATE procedures SET study_instance_uid = ? WHERE id = ?`, newStudyUID(), id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func newStudyUID() string {
+	id := uuid.New()
+	return "2.25." + new(big.Int).SetBytes(id[:]).String()
+}
+
+const procedureColumns = `id, patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle, referring_physician_name, study_instance_uid, dicom_details, study_id, study_code`
+
+func scanProcedure(row interface{ Scan(...any) error }) (*models.Procedure, error) {
+	var p models.Procedure
+	var details sql.NullString
+	if err := row.Scan(&p.ID, &p.PatientID, &p.PatientName, &p.BirthDate, &p.Sex, &p.AccessionNumber, &p.Modality, &p.ScheduledDate, &p.ScheduledTime, &p.ProcedureDescription, &p.ScheduledStationAETitle, &p.ReferringPhysicianName, &p.StudyInstanceUID, &details, &p.StudyID, &p.StudyCode); err != nil {
+		return nil, err
+	}
+	if details.Valid {
+		if err := json.Unmarshal([]byte(details.String), &p.DICOMDetails); err != nil {
+			return nil, err
+		}
+	}
+	return &p, nil
+}
+
+func encodeDetails(details *models.DICOMDetails) (sql.NullString, error) {
+	if details == nil {
+		return sql.NullString{}, nil
+	}
+	data, err := json.Marshal(details)
+	return sql.NullString{String: string(data), Valid: err == nil}, err
 }
 
 func (s *Store) ListProcedures() ([]models.Procedure, error) {
-	rows, err := s.DB.Query(`SELECT id, patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle FROM procedures ORDER BY scheduled_date, scheduled_time, id`)
+	rows, err := s.DB.Query(`SELECT ` + procedureColumns + ` FROM procedures ORDER BY scheduled_date, scheduled_time, id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []models.Procedure{}
 	for rows.Next() {
-		var p models.Procedure
-		if err := rows.Scan(&p.ID, &p.PatientID, &p.PatientName, &p.BirthDate, &p.Sex, &p.AccessionNumber, &p.Modality, &p.ScheduledDate, &p.ScheduledTime, &p.ProcedureDescription, &p.ScheduledStationAETitle); err != nil {
+		p, err := scanProcedure(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, p)
+		out = append(out, *p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.attachProjectionsToProcedures(out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Store) GetProcedure(id int64) (*models.Procedure, error) {
-	var p models.Procedure
-	err := s.DB.QueryRow(`SELECT id, patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle FROM procedures WHERE id=?`, id).
-		Scan(&p.ID, &p.PatientID, &p.PatientName, &p.BirthDate, &p.Sex, &p.AccessionNumber, &p.Modality, &p.ScheduledDate, &p.ScheduledTime, &p.ProcedureDescription, &p.ScheduledStationAETitle)
+	proc, err := scanProcedure(s.DB.QueryRow(`SELECT `+procedureColumns+` FROM procedures WHERE id=?`, id))
 	if err != nil {
 		return nil, err
 	}
-	return &p, nil
+	procedures := []models.Procedure{*proc}
+	if err := s.attachProjectionsToProcedures(procedures); err != nil {
+		return nil, err
+	}
+	return &procedures[0], nil
 }
 
 func (s *Store) CreateProcedure(p *models.Procedure) error {
-	res, err := s.DB.Exec(`INSERT INTO procedures (patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		p.PatientID, p.PatientName, p.BirthDate, p.Sex, p.AccessionNumber, p.Modality, p.ScheduledDate, p.ScheduledTime, p.ProcedureDescription, p.ScheduledStationAETitle)
+	details, err := encodeDetails(p.DICOMDetails)
+	if err != nil {
+		return err
+	}
+	if p.StudyInstanceUID == "" {
+		p.StudyInstanceUID = newStudyUID()
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT INTO procedures (patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle, referring_physician_name, study_instance_uid, dicom_details, study_id, study_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.PatientID, p.PatientName, p.BirthDate, p.Sex, p.AccessionNumber, p.Modality, p.ScheduledDate, p.ScheduledTime, p.ProcedureDescription, p.ScheduledStationAETitle, p.ReferringPhysicianName, p.StudyInstanceUID, details, p.StudyID, p.StudyCode)
 	if err != nil {
 		return err
 	}
 	id, err := res.LastInsertId()
-	if err == nil {
-		p.ID = id
+	if err != nil {
+		return err
 	}
-	return err
+	if len(p.ProjectionIDs) > 0 {
+		if err := setProcedureProjections(tx, id, p.ProjectionIDs); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	p.ID = id
+	return nil
 }
 
 func (s *Store) UpdateProcedure(p *models.Procedure) error {
-	_, err := s.DB.Exec(`UPDATE procedures SET patient_id=?, patient_name=?, birth_date=?, sex=?, accession_number=?, modality=?, scheduled_date=?, scheduled_time=?, procedure_description=?, scheduled_station_aetitle=? WHERE id=?`,
-		p.PatientID, p.PatientName, p.BirthDate, p.Sex, p.AccessionNumber, p.Modality, p.ScheduledDate, p.ScheduledTime, p.ProcedureDescription, p.ScheduledStationAETitle, p.ID)
-	return err
+	details, err := encodeDetails(p.DICOMDetails)
+	if err != nil {
+		return err
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`UPDATE procedures SET patient_id=?, patient_name=?, birth_date=?, sex=?, accession_number=?, modality=?, scheduled_date=?, scheduled_time=?, procedure_description=?, scheduled_station_aetitle=?, referring_physician_name=COALESCE(?, referring_physician_name), study_instance_uid=COALESCE(NULLIF(?, ''), study_instance_uid), dicom_details=COALESCE(?, dicom_details), study_id=?, study_code=? WHERE id=?`,
+		p.PatientID, p.PatientName, p.BirthDate, p.Sex, p.AccessionNumber, p.Modality, p.ScheduledDate, p.ScheduledTime, p.ProcedureDescription, p.ScheduledStationAETitle, p.ReferringPhysicianName, p.StudyInstanceUID, details, p.StudyID, p.StudyCode, p.ID)
+	if err != nil {
+		return err
+	}
+	if p.ProjectionIDs != nil {
+		if err := setProcedureProjections(tx, p.ID, p.ProjectionIDs); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DeleteProcedure(id int64) error {
-	_, err := s.DB.Exec(`DELETE FROM procedures WHERE id=?`, id)
-	return err
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := setProcedureProjections(tx, id, nil); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM procedures WHERE id=?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) UpsertByAccession(p models.Procedure) (bool, error) {
-	_, err := s.DB.Exec(`INSERT INTO procedures (patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle)
-VALUES (?,?,?,?,?,?,?,?,?,?)
+	details, err := encodeDetails(p.DICOMDetails)
+	if err != nil {
+		return false, err
+	}
+	uid := p.StudyInstanceUID
+	if uid == "" {
+		uid = newStudyUID()
+	}
+	_, err = s.DB.Exec(`INSERT INTO procedures (patient_id, patient_name, birth_date, sex, accession_number, modality, scheduled_date, scheduled_time, procedure_description, scheduled_station_aetitle, referring_physician_name, study_instance_uid, dicom_details)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(accession_number) DO UPDATE SET
 	patient_id=excluded.patient_id,
 	patient_name=excluded.patient_name,
@@ -121,8 +285,13 @@ ON CONFLICT(accession_number) DO UPDATE SET
 	scheduled_date=excluded.scheduled_date,
 	scheduled_time=excluded.scheduled_time,
 	procedure_description=excluded.procedure_description,
-	scheduled_station_aetitle=excluded.scheduled_station_aetitle
-`, p.PatientID, p.PatientName, p.BirthDate, p.Sex, p.AccessionNumber, p.Modality, p.ScheduledDate, p.ScheduledTime, p.ProcedureDescription, p.ScheduledStationAETitle)
+	scheduled_station_aetitle=excluded.scheduled_station_aetitle,
+	referring_physician_name=COALESCE(excluded.referring_physician_name, procedures.referring_physician_name),
+	study_instance_uid=COALESCE(NULLIF(?, ''), procedures.study_instance_uid),
+	dicom_details=COALESCE(excluded.dicom_details, procedures.dicom_details),
+	study_id=COALESCE(excluded.study_id, procedures.study_id),
+	study_code=COALESCE(NULLIF(excluded.study_code, ''), procedures.study_code)
+`, p.PatientID, p.PatientName, p.BirthDate, p.Sex, p.AccessionNumber, p.Modality, p.ScheduledDate, p.ScheduledTime, p.ProcedureDescription, p.ScheduledStationAETitle, p.ReferringPhysicianName, uid, details, p.StudyID, p.StudyCode, p.StudyInstanceUID)
 	if err != nil {
 		return false, err
 	}
@@ -162,9 +331,12 @@ func IsUniqueErr(err error) bool {
 
 func (s *Store) Close() error { return s.DB.Close() }
 
-func Validate(p models.Procedure) error {
-	if strings.TrimSpace(p.PatientID) == "" || strings.TrimSpace(p.PatientName) == "" || strings.TrimSpace(p.AccessionNumber) == "" {
-		return fmt.Errorf("missing required fields (patientId, patientName, accessionNumber)")
+func Validate(p models.Procedure, strict bool) error {
+	if err := models.ValidateValue("accessionNumber", p.AccessionNumber, true); err != nil {
+		return err
+	}
+	if err := models.ValidateDICOM(p, strict); err != nil {
+		return err
 	}
 	return nil
 }
