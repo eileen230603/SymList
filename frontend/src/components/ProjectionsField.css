@@ -1,0 +1,219 @@
+.field-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.field-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.field-header-row.is-empty {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem 1.25rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.field-header-row.is-empty .menu-trigger-btn {
+  margin-top: 0.25rem;
+}
+
+.fujifilm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 15, 25, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.fujifilm-modal {
+  width: min(980px, 96vw);
+  max-height: 88vh;
+  background: #1a1f1c;
+  color: #f1f5f9;
+  border: 1px solid #39443e;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.fujifilm-modal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  background: #121614;
+  border-bottom: 1px solid #2b352f;
+}
+
+.fujifilm-modal-tabs button {
+  padding: 0.45rem 0.9rem;
+  border-radius: 5px;
+  border: 1px solid #475569;
+  background: #262c29;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fujifilm-modal-tabs button:hover {
+  border-color: #64748b;
+  background: #313834;
+}
+
+.fujifilm-modal-tabs button.active {
+  background: #1e5631;
+  border-color: #4ade80;
+  color: #ffffff;
+}
+
+.fujifilm-modal-body {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 1rem;
+  padding: 1rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.fujifilm-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 0.6rem;
+  align-content: start;
+}
+
+.fujifilm-tile {
+  padding: 0.75rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #262c29;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.fujifilm-tile strong {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  color: #fde047;
+}
+
+.fujifilm-tile span {
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+
+.fujifilm-tile:hover {
+  border-color: #94a3b8;
+  background: #303733;
+}
+
+.fujifilm-tile.selected {
+  border: 2px solid #4ade80;
+  background: #183a28;
+}
+
+.fujifilm-modal-selected {
+  background: #121614;
+  border: 1px solid #2b352f;
+  border-radius: 8px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.fujifilm-selected-header {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-bottom: 0.65rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid #26302a;
+}
+
+.fujifilm-modal-selected ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.fujifilm-modal-selected li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: #212724;
+  color: #f1f5f9;
+  padding: 0.5rem 0.65rem;
+  border-radius: 5px;
+  font-size: 0.84rem;
+}
+
+.fujifilm-modal-selected li button {
+  border: none;
+  background: transparent;
+  color: #f87171;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fujifilm-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: #121614;
+  border-top: 1px solid #2b352f;
+}
+
+.fujifilm-modal-footer .secondary {
+  background: #2b333d;
+  color: #f1f5f9;
+  border: 1px solid #475569;
+  padding: 0.5rem 1.15rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.fujifilm-modal-footer .primary {
+  background: #22c55e;
+  color: #052e16;
+  border: none;
+  font-weight: 700;
+  padding: 0.5rem 1.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .fujifilm-modal-body {
+    grid-template-columns: 1fr;
+  }
+}

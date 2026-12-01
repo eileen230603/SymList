@@ -237,8 +237,10 @@ export function ProceduresView({
             </small>
           </div>
 
-          <ProjectionsField
+        <ProjectionsField
             projections={projections}
+            studies={studies}
+            activeStudyId={form.studyId}
             selectedIds={form.projectionIds ?? []}
             modality={form.modality}
             quickCode={quickProjCode}
