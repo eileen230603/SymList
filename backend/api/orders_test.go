@@ -29,7 +29,9 @@ func TestReceiveOrders(t *testing.T) {
 	const valid = `{"patientId":"TEST-1","firstNames":" Ana María ","lastNames":"Pérez Rojas","modality":"dx","scheduledDate":"20261126","scheduledTime":"093000","procedureDescription":"Radiografía de tórax","scheduledStationAETitle":"FCR-CSL"}`
 	call := func(method, secret, contentType, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/api/orders", strings.NewReader(body))
-		r.Header.Set("X-API-Key", secret)
+		if secret != "" {
+			r.Header.Set("X-API-Key", secret)
+		}
 		r.Header.Set("Content-Type", contentType)
 		w := httptest.NewRecorder()
 		api.ServeHTTP(w, r)
@@ -53,6 +55,7 @@ func TestReceiveOrders(t *testing.T) {
 	checkFailure(call(http.MethodPost, key, "application/json", valid), 503)
 	t.Setenv("SYMLIST_API_KEY", key)
 	checkFailure(call(http.MethodGet, key, "application/json", valid), 405)
+	checkFailure(call(http.MethodPost, "", "application/json", valid), 401)
 	checkFailure(call(http.MethodPost, "wrong", "application/json", valid), 401)
 	checkFailure(call(http.MethodPost, key, "text/plain", valid), 415)
 	for _, body := range []string{"{", valid + `{}`, strings.Replace(valid, `"patientId"`, `"unknown"`, 1)} {

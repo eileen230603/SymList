@@ -11,7 +11,6 @@ export const DEFAULT_CONFIG: Config = {
   emrUrl: "",
   aeTitle: "SYMPHONYMWL",
   dicomPort: 104,
-  useSimulated: true,
 };
 
 export const emptyProc: Procedure = {
@@ -54,6 +53,11 @@ export const pages = [
     icon: "file",
     description:
       "Registra y administra el catálogo de estudios y códigos de menú.",
+  },
+  {
+    name: "Claves de API",
+    icon: "key",
+    description: "Genera y revoca claves para las integraciones de Worklist y Órdenes.",
   },
   {
     name: "Configuración",

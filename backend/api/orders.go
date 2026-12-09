@@ -1,8 +1,6 @@
 package api
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -80,15 +78,15 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusMethodNotAllowed, "method not allowed", "")
 		return
 	}
-	key := os.Getenv("SYMLIST_API_KEY")
-	if key == "" {
+	switch s.integrationKeyStatus(r, ordersScope, ordersKeyEnv) {
+	case http.StatusServiceUnavailable:
 		fail(http.StatusServiceUnavailable, "order integration unavailable", "")
 		return
-	}
-	expected := sha256.Sum256([]byte(key))
-	actual := sha256.Sum256([]byte(r.Header.Get("X-API-Key")))
-	if subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 {
+	case http.StatusUnauthorized:
 		fail(http.StatusUnauthorized, "invalid API key", "")
+		return
+	case http.StatusInternalServerError:
+		fail(http.StatusInternalServerError, "could not verify API key", "")
 		return
 	}
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
