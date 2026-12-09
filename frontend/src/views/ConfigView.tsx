@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Config } from "../types/symList";
 
 type ConfigViewProps = {
@@ -14,13 +13,6 @@ export function ConfigView({
   onChange,
   onSave,
 }: ConfigViewProps) {
-  const [generatedKey, setGeneratedKey] = useState("");
-
-  function generateApiKey() {
-    const bytes = crypto.getRandomValues(new Uint8Array(32));
-    setGeneratedKey(btoa(String.fromCharCode(...bytes)));
-  }
-
   return (
     <div className="config-panels">
       <section className="card panel" aria-labelledby="config-title">
@@ -91,31 +83,6 @@ export function ConfigView({
             Guardar configuración
           </button>
         </div>
-      </section>
-      <section className="card panel" aria-labelledby="api-key-title">
-        <div className="api-key-header">
-          <h2 id="api-key-title">API del Worklist</h2>
-          <button className="secondary" type="button" onClick={generateApiKey}>
-            Generar API key
-          </button>
-        </div>
-        {generatedKey && (
-          <div className="field-grid api-key-result">
-            <label className="full-width">
-              API key generada
-              <input
-                value={generatedKey}
-                readOnly
-                autoComplete="off"
-                onFocus={(e) => e.currentTarget.select()}
-                aria-describedby="api-key-hint"
-              />
-              <span className="muted" id="api-key-hint">
-                Copia la clave y configúrala en <code>SYMLIST_WORKLIST_API_KEY</code> al iniciar el backend. La otra app la envía en <code>X-API-Key</code> al consultar <code>GET /api/worklist</code>.
-              </span>
-            </label>
-          </div>
-        )}
       </section>
     </div>
   );

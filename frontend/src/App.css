@@ -454,3 +454,14 @@ tbody tr:hover { background: #f9fbfd; }
     grid-template-columns: 1fr;
   }
 }
+
+.api-keys { display: grid; gap: 16px; }
+.api-key-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.api-key-form label { display: grid; gap: 6px; flex: 1 1 180px; font-weight: 650; }
+.api-key-table { min-width: 590px; }
+.api-key-table td:first-child { overflow-wrap: anywhere; }
+.api-key-setup { display: grid; gap: 10px; }
+.api-key-setup label { font-weight: 650; }
+.api-key-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.api-key-field input { flex: 1 1 210px; min-width: 0; font-family: ui-monospace, Consolas, monospace; }
+.api-key-setup p { margin: 0; }

@@ -39,9 +39,9 @@ Desde `ris-simulado`, ejecuta `go run .`. En SymList guarda `http://[::1]:8082/a
 
 ## API de consulta del Worklist
 
-1. En SymList, abre **Configuración → API del Worklist** y pulsa **Generar API key**.
-2. Guarda la clave en el gestor de secretos y configúrala como `SYMLIST_WORKLIST_API_KEY` en el entorno del backend. Reinicia el backend para aplicarla.
-3. Configura la aplicación externa con la misma clave. En PowerShell, con ese secreto cargado en el entorno del cliente, consulta:
+1. En **Claves de API**, indica un nombre, selecciona **Consultar Worklist** y pulsa **Generar clave**.
+2. Copia la clave mientras está visible y guárdala en el gestor de secretos. Está activa de inmediato.
+3. Configura la aplicación externa con la clave. En PowerShell, con el secreto cargado en el entorno del cliente, consulta:
 
 ```powershell
 Invoke-RestMethod -Uri 'http://localhost:8081/api/worklist' -Headers @{ 'X-API-Key' = $env:SYMLIST_WORKLIST_API_KEY }
@@ -55,20 +55,11 @@ Para acceso externo, publica únicamente `GET /api/worklist` mediante un proxy H
 
 ### Generar y configurar la API key
 
-Desde la raíz del repositorio, usa PowerShell para generar una clave aleatoria de 256 bits y arrancar el backend con ella en la misma sesión. El comando de generación guarda la clave en el entorno del proceso sin imprimirla.
+En **Claves de API**, indica un nombre, selecciona **Registrar órdenes** y pulsa **Generar clave**. Copia el secreto y configúralo en el cliente autorizado. Usa HTTPS fuera de localhost.
 
-```powershell
-$bytes = New-Object byte[] 32
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-$env:SYMLIST_API_KEY = [Convert]::ToBase64String($bytes)
-Set-Location backend
-go run .
-```
+Puedes generar varias claves por permiso. Las claves de la tabla siguen activas tras reiniciar SymList. Para rotar una, genera una nueva, actualiza el cliente y elimina la anterior desde la tabla.
 
-Para conservar la misma clave entre reinicios, guárdala en el gestor de secretos del entorno e inyéctala al arrancar el backend y el cliente autorizado. Mantén una clave distinta por ambiente y fuera del repositorio, del frontend y de los logs. Usa HTTPS fuera de localhost.
-
-El backend admite una clave activa por instancia para `POST /api/orders`. Para rotarla, genera otra, actualiza el secreto del servidor, reinicia el backend y configura el cliente con la clave nueva. La clave anterior devolverá `401` después del cambio.
+Las claves configuradas mediante `SYMLIST_WORKLIST_API_KEY` y `SYMLIST_API_KEY` siguen vigentes mientras estén definidas en el entorno del servidor. Para revocarlas, retíralas del entorno y reinicia SymList. Mantén las rutas de administración de claves detrás de la misma autenticación de operadores que la interfaz.
 
 ### Enviar una orden de prueba
 

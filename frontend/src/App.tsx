@@ -31,6 +31,7 @@ import {
 } from "./services/api";
 import { StudiesView } from "./views/StudiesView";
 import { ConfigView } from "./views/ConfigView";
+import { ApiKeysView } from "./views/ApiKeysView";
 import { WorklistView } from "./views/WorklistView";
 import { ProceduresView } from "./views/ProceduresView";
 
@@ -43,6 +44,7 @@ function Icon({ name }: { name: string }) {
     sync: "M20 7v5h-5 M4 17v-5h5 M6 8a7 7 0 0 1 12-1l2 5 M4 12l2 5a7 7 0 0 0 12-1",
     search: "M15 15l5 5 M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0",
     plus: "M12 5v14M5 12h14",
+    key: "M11 14a5 5 0 1 1 2-4h8v4h-3v3h-3v-3h-4z M8 10h.01",
   };
   return (
     <svg
@@ -394,6 +396,8 @@ function App() {
             onCancel={resetForm}
           />
         )}
+
+        {view === "Claves de API" && <ApiKeysView />}
 
         {view === "Configuración" && (
           <ConfigView

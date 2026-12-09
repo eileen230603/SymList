@@ -33,6 +33,15 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) init() error {
 	schema := `
+CREATE TABLE IF NOT EXISTS integration_keys (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	scope TEXT NOT NULL CHECK (scope IN ('worklist', 'orders')),
+	prefix TEXT NOT NULL,
+	digest BLOB NOT NULL UNIQUE,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS integration_keys_scope ON integration_keys(scope);
 CREATE TABLE IF NOT EXISTS procedures (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	patient_id TEXT NOT NULL,

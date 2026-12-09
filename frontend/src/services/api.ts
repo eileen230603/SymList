@@ -1,4 +1,6 @@
 import type {
+  ApiKey,
+  CreatedApiKey,
   Config,
   Procedure,
   Projection,
@@ -68,6 +70,14 @@ export const deleteStudy = (id: number) =>
 
 // Configuración y sincronización
 export const getConfig = () => request<Config>("/api/config");
+
+export const getApiKeys = () => request<ApiKey[]>("/api/api-keys/managed");
+
+export const createApiKey = (name: string, scope: ApiKey["scope"]) =>
+  request<CreatedApiKey>("/api/api-keys/managed", "POST", { name, scope });
+
+export const deleteApiKey = (id: number) =>
+  request<void>(`/api/api-keys/managed/${id}`, "DELETE");
 
 export const updateConfig = (payload: Config) =>
   request<Config>("/api/config", "PUT", payload);

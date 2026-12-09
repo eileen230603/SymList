@@ -56,6 +56,11 @@ export const pages = [
       "Registra y administra el catálogo de estudios y códigos de menú.",
   },
   {
+    name: "Claves de API",
+    icon: "key",
+    description: "Genera y revoca claves para las integraciones de Worklist y Órdenes.",
+  },
+  {
     name: "Configuración",
     icon: "settings",
     description: "Administra el servidor DICOM y la conexión con el EMR/RIS.",

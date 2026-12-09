@@ -32,6 +32,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/procedures", s.handleProcedures)
 	mux.HandleFunc("/api/orders", s.handleOrders)
 	mux.HandleFunc("GET /api/worklist", s.handleWorklist)
+	mux.HandleFunc("GET /api/api-keys", handleAPIKeyStatus)
+	mux.HandleFunc("GET /api/api-keys/managed", s.listIntegrationKeys)
+	mux.HandleFunc("POST /api/api-keys/managed", s.createIntegrationKey)
+	mux.HandleFunc("DELETE /api/api-keys/managed/{id}", s.deleteIntegrationKey)
 	mux.HandleFunc("GET /api/dicom/tags", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, models.DICOMTags)
 	})
@@ -44,20 +48,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/sync", s.handleSync)
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/mwl/status", s.handleMWLStatus)
-	return withCORS(mux)
-}
-
-func withCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
-		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+	return mux
 }
 
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {

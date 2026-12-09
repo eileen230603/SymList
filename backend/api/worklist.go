@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
-	"os"
 
 	"symphony-worklist/backend/models"
 )
@@ -17,13 +16,15 @@ func matchesAPIKey(key string, r *http.Request) bool {
 
 func (s *Server) handleWorklist(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	key := os.Getenv("SYMLIST_WORKLIST_API_KEY")
-	if key == "" {
+	switch s.integrationKeyStatus(r, worklistScope, worklistKeyEnv) {
+	case http.StatusServiceUnavailable:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "worklist integration unavailable"})
 		return
-	}
-	if !matchesAPIKey(key, r) {
+	case http.StatusUnauthorized:
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid API key"})
+		return
+	case http.StatusInternalServerError:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not verify API key"})
 		return
 	}
 	procedures, err := s.Store.ListProcedures()

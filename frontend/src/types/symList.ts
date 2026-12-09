@@ -56,7 +56,17 @@ export type Config = {
   useSimulated: boolean;
 };
 
-export type Page = "Worklist" | "Procedimientos" | "Estudios" | "Configuración";
+export type Page = "Worklist" | "Procedimientos" | "Estudios" | "Claves de API" | "Configuración";
+
+export type ApiKey = {
+  id: number;
+  name: string;
+  scope: "worklist" | "orders";
+  prefix: string;
+  createdAt: string;
+};
+
+export type CreatedApiKey = ApiKey & { secret: string };
 
 export type Notice = {
   text: string;

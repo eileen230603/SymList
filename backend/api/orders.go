@@ -78,13 +78,15 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusMethodNotAllowed, "method not allowed", "")
 		return
 	}
-	key := os.Getenv("SYMLIST_API_KEY")
-	if key == "" {
+	switch s.integrationKeyStatus(r, ordersScope, ordersKeyEnv) {
+	case http.StatusServiceUnavailable:
 		fail(http.StatusServiceUnavailable, "order integration unavailable", "")
 		return
-	}
-	if !matchesAPIKey(key, r) {
+	case http.StatusUnauthorized:
 		fail(http.StatusUnauthorized, "invalid API key", "")
+		return
+	case http.StatusInternalServerError:
+		fail(http.StatusInternalServerError, "could not verify API key", "")
 		return
 	}
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
