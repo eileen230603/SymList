@@ -10,14 +10,6 @@ import (
 	"symphony-worklist/backend/models"
 )
 
-func SimulatedProcedures() []models.Procedure {
-	return []models.Procedure{
-		{PatientID: "P001", PatientName: "DOE^JOHN", BirthDate: "19800102", Sex: "M", AccessionNumber: "ACC1001", Modality: "CT", ScheduledDate: "20261124", ScheduledTime: "090000", ProcedureDescription: "CT HEAD W/O CONTRAST", ScheduledStationAETitle: "FCR-CSL"},
-		{PatientID: "P002", PatientName: "ROE^JANE", BirthDate: "19920315", Sex: "F", AccessionNumber: "ACC1002", Modality: "MR", ScheduledDate: "20261124", ScheduledTime: "103000", ProcedureDescription: "MRI BRAIN", ScheduledStationAETitle: "FCR-CSL"},
-		{PatientID: "P003", PatientName: "SMITH^ANA", BirthDate: "19751230", Sex: "F", AccessionNumber: "ACC1003", Modality: "US", ScheduledDate: "20261124", ScheduledTime: "111500", ProcedureDescription: "ABDOMINAL ULTRASOUND", ScheduledStationAETitle: "FCR-CSL"},
-	}
-}
-
 func Fetch(url string) ([]models.Procedure, error) {
 	if strings.TrimSpace(url) == "" {
 		return nil, fmt.Errorf("empty EMR/RIS URL")

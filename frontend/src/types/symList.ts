@@ -53,7 +53,6 @@ export type Config = {
   emrUrl: string;
   aeTitle: string;
   dicomPort: number;
-  useSimulated: boolean;
 };
 
 export type Page = "Worklist" | "Procedimientos" | "Estudios" | "Claves de API" | "Configuración";

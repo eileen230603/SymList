@@ -60,18 +60,6 @@ export function ConfigView({
               />
             </label>
           </div>
-          <div className="field-item">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={config.useSimulated}
-                onChange={(e) =>
-                  onChange({ ...config, useSimulated: e.target.checked })
-                }
-              />
-              Usar datos simulados al sincronizar
-            </label>
-          </div>
         </div>
         <div className="panel-actions">
           <button

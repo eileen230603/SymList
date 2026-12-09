@@ -178,15 +178,16 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	var procs []models.Procedure
-	if cfg.UseSimulated || strings.TrimSpace(cfg.EMRURL) == "" {
-		procs = emr.SimulatedProcedures()
-	} else {
-		procs, err = emr.Fetch(cfg.EMRURL)
-		if err != nil {
-			writeJSON(w, 502, map[string]string{"error": err.Error()})
-			return
-		}
+	url := strings.TrimSpace(cfg.EMRURL)
+	if url == "" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Configura la URL del EMR/RIS antes de sincronizar"})
+		return
+	}
+	procs, err := emr.Fetch(url)
+	if err != nil {
+		log.Printf("EMR/RIS sync request failed (%T)", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "No se pudo consultar el EMR/RIS"})
+		return
 	}
 	count := 0
 	for _, p := range procs {
@@ -200,7 +201,7 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	if err := s.refreshMWLFiles(); err != nil {
 		log.Printf("refresh mwl after sync: %v", err)
 	}
-	writeJSON(w, 200, map[string]interface{}{"synced": count, "sourceSimulated": cfg.UseSimulated || strings.TrimSpace(cfg.EMRURL) == ""})
+	writeJSON(w, 200, map[string]int{"synced": count})
 }
 
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {

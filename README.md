@@ -1,41 +1,39 @@
 # SymList (DICOM MWL)
 
-MVP: React+TS frontend, Go backend/API, SQLite, integración EMR/RIS (REST/FHIR + simulado) y servidor DICOM MWL vía DCMTK `wlmscpfs`.
+Lista de trabajo DICOM con interfaz React, API Go, almacenamiento SQLite, integración EMR/RIS y servicio C-FIND mediante DCMTK.
 
-## Requisitos
-- Go, Node/npm
-- DCMTK (`wlmscpfs`, `findscu`) en PATH para C-FIND
+## Despliegue
 
-## Estructura
-- `backend/`: API REST Go, SQLite (`data/symphony.db`), generación MWL (`mwl/*.wl`)
-- `frontend/`: UI React+TypeScript
-- `ris-simulado/`: servidor RIS independiente con órdenes ficticias
-- `mwl/`: directorio de worklist servido por `wlmscpfs`
-- `data/`: base de datos local
+Requiere Go 1.26.7, Node.js 22.23.2 con npm y DCMTK con `wlmscpfs` en el PATH de la cuenta de servicio. Usa una sola instancia por directorio de estado.
 
-## Arranque
-1. Backend (genera `mwl/*.wl`, inicia API en `:8081` e intenta iniciar `wlmscpfs` con AE Title/puerto configurados):
-   ```powershell
-   cd backend
-   go run .
-   ```
-2. Frontend (dev server con proxy a `:8081`):
-   ```powershell
-   cd frontend
-   npm ci
-   npm run dev
-   ```
-3. Abrir la URL que muestre Vite (ej. `http://localhost:5173`).
+Desde la raíz del repositorio en PowerShell:
 
-## RIS simulado independiente
+```powershell
+Push-Location frontend
+npm ci
+npm run build
+Pop-Location
 
-Desde `ris-simulado`, ejecuta `go run .`. En SymList guarda `http://[::1]:8082/api/appointments` como URL EMR/RIS, desmarca «Usar datos simulados» y pulsa «Sincronizar». El RIS también ofrece un Bundle FHIR R4 en `http://[::1]:8082/fhir/Appointment`.
+Push-Location backend
+go build -buildvcs=false -o ../symlist.exe .
+Pop-Location
 
-## Uso rápido
-- Configurar URL EMR/RIS, AE Title y puerto DICOM en la UI y guardar.
-- "Consultar / Sincronizar EMR/RIS": usa datos simulados si "Usar datos simulados" está activo o la URL está vacía; si no, consulta la URL (JSON simple o FHIR Bundle).
-- CRUD de procedimientos desde la UI. `AccessionNumber` es único (sin duplicados).
-- Al crear, editar, eliminar o sincronizar se regeneran los archivos `.wl` en `mwl/<AE Title>/`.
+$env:SYMLIST_FRONTEND_DIR = Join-Path $PWD.Path 'frontend/dist'
+$env:SYMLIST_STATE_DIR = 'C:\SymListEstado'
+.\symlist.exe
+```
+
+Reserva un directorio de estado persistente y vacío para el primer arranque. Da acceso a la cuenta de servicio mediante ACL del sistema operativo. SymList crea `data/symphony.db` y genera `mwl/<AE Title>/` a partir de la base. Si ya tienes datos clínicos, prepara una copia coherente de SQLite y revisa órdenes y configuración antes de migrarla. Con el servicio detenido puedes respaldar el directorio `data` completo. Configura el supervisor del sistema para reiniciar el proceso si termina.
+
+La UI y la API responden en `http://127.0.0.1:8081`. Para acceso desde otros equipos, usa un proxy HTTPS en el mismo host. Requiere autenticación de operadores en el proxy para toda la interfaz y su API. Conserva el encabezado `Host` público. Para integraciones, habilita exclusivamente las rutas y métodos necesarios de `GET /api/worklist` y `POST /api/orders`, protegidos por sus respectivas claves. Genera las claves de integración desde **Claves de API**.
+
+En **Configuración DICOM y EMR**, guarda el AE Title y el puerto que usarán las modalidades. Restringe el puerto DICOM mediante el firewall a las modalidades autorizadas de la red clínica. Comprueba el estado DICOM en la UI y valida C-FIND con el AE Title configurado antes de habilitar las modalidades.
+
+Si el RIS ofrece una fuente de consulta compatible, guarda su URL y pulsa **Consultar / Sincronizar EMR/RIS**. Verifica el mapeo de campos, horarios y estación con el proveedor antes de activar el flujo. Los RIS que envían órdenes pueden utilizar `POST /api/orders`. Sin URL, la sincronización devuelve un error de configuración.
+
+## Desarrollo
+
+Desde `backend`, ejecuta `go run .`. Desde `frontend`, ejecuta `npm ci` y `npm run dev`. Vite redirige `/api` al backend local. Para validar cambios ejecuta `go test ./...` en el backend y `npm run lint` y `npm run build` en el frontend.
 
 ## API de consulta del Worklist
 
@@ -149,19 +147,12 @@ En **Worklist**, usa **Ver datos DICOM** en la fila del procedimiento. Se lee el
 
 El diccionario usa las palabras clave, VR y VM de [DICOM PS3.6](https://dicom.nema.org/medical/dicom/current/output/chtml/part06/chapter_6.html).
 
-## Prueba C-FIND con `findscu` (DCMTK)
-Con el backend ejecutándose (y `wlmscpfs` activo en el puerto configurado, por defecto 104), realizar una consulta MWL:
+## Prueba C-FIND con DCMTK
+
+Registra una orden de validación autorizada en un entorno de aceptación. Sustituye el AE Title, host y puerto por los valores configurados.
 
 ```powershell
-# 1) Sincronizar datos simulados desde la UI o API
-curl -Method POST http://localhost:8081/api/sync
-
-# 2) Verificar que wlmscpfs está escuchando (ajustar puerto si se cambió)
-# 3) C-FIND MWL (puede requerir ejecutar terminal como administrador si el puerto es 104)
-findscu -v -W -k "ScheduledProcedureStepSequence[0].Modality=CT" -k "PatientName=" -k "PatientID=" -k "AccessionNumber=" -k "ScheduledProcedureStepSequence[0].ScheduledProcedureStepStartDate=" localhost 104
+findscu -v -W -aec SYMPHONYMWL -k "PatientName=" -k "PatientID=" -k "AccessionNumber=" -k "ScheduledProcedureStepSequence[0].Modality=" 127.0.0.1 104
 ```
 
-Notas:
-- Ajustar `localhost 104` al host/puerto configurados. Si el AE Title del SCP es relevante en su entorno, puede especificarse según su versión de DCMTK/configuración (`wlmscpfs` acepta asociaciones entrantes y sirve el directorio configurado).
-- Los archivos MWL generados son DICOM Part 10 (SOP Class Modality Worklist Information Model - FIND).
-- Si `wlmscpfs` no está instalado, la API/UI siguen funcionando; instale DCMTK para habilitar C-FIND.
+Comprueba que el equipo recibe la orden y que presenta correctamente los campos DICOM. Si el proceso `wlmscpfs` falla, la UI y la API siguen disponibles y el estado DICOM se muestra como inactivo.

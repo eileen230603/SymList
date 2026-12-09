@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS config (
 	emr_url TEXT NOT NULL DEFAULT '',
 	ae_title TEXT NOT NULL DEFAULT 'SYMPHONYMWL',
 	dicom_port INTEGER NOT NULL DEFAULT 104,
-	use_simulated INTEGER NOT NULL DEFAULT 1
+	use_simulated INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS study_catalog (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS procedure_projections (
 	FOREIGN KEY (projection_id) REFERENCES projections(id) ON DELETE CASCADE
 );
 INSERT OR IGNORE INTO config(id, emr_url, ae_title, dicom_port, use_simulated)
-VALUES (1, '', 'SYMPHONYMWL', 104, 1);
+VALUES (1, '', 'SYMPHONYMWL', 104, 0);
 `
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -309,24 +309,18 @@ ON CONFLICT(accession_number) DO UPDATE SET
 
 func (s *Store) GetConfig() (models.Config, error) {
 	var c models.Config
-	var sim int
-	err := s.DB.QueryRow(`SELECT emr_url, ae_title, dicom_port, use_simulated FROM config WHERE id=1`).Scan(&c.EMRURL, &c.AETitle, &c.DICOMPort, &sim)
-	c.UseSimulated = sim == 1
+	err := s.DB.QueryRow(`SELECT emr_url, ae_title, dicom_port FROM config WHERE id=1`).Scan(&c.EMRURL, &c.AETitle, &c.DICOMPort)
 	return c, err
 }
 
 func (s *Store) SaveConfig(c models.Config) error {
-	sim := 0
-	if c.UseSimulated {
-		sim = 1
-	}
 	if c.DICOMPort == 0 {
 		c.DICOMPort = 104
 	}
 	if strings.TrimSpace(c.AETitle) == "" {
 		c.AETitle = "SYMPHONYMWL"
 	}
-	_, err := s.DB.Exec(`UPDATE config SET emr_url=?, ae_title=?, dicom_port=?, use_simulated=? WHERE id=1`, c.EMRURL, c.AETitle, c.DICOMPort, sim)
+	_, err := s.DB.Exec(`UPDATE config SET emr_url=?, ae_title=?, dicom_port=?, use_simulated=0 WHERE id=1`, c.EMRURL, c.AETitle, c.DICOMPort)
 	return err
 }
 

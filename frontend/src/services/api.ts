@@ -83,4 +83,4 @@ export const updateConfig = (payload: Config) =>
   request<Config>("/api/config", "PUT", payload);
 
 export const syncWorklist = () =>
-  request<{ synced: number; sourceSimulated: boolean }>("/api/sync", "POST");
+  request<{ synced: number }>("/api/sync", "POST");

@@ -233,10 +233,7 @@ function App() {
         }),
       );
       setNotice({
-        text:
-          "Sincronizados: " +
-          data.synced +
-          (data.sourceSimulated ? " · Datos simulados" : ""),
+        text: "Sincronizados: " + data.synced,
       });
     });
 

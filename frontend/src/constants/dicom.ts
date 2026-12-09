@@ -11,7 +11,6 @@ export const DEFAULT_CONFIG: Config = {
   emrUrl: "",
   aeTitle: "SYMPHONYMWL",
   dicomPort: 104,
-  useSimulated: true,
 };
 
 export const emptyProc: Procedure = {

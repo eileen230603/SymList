@@ -22,10 +22,9 @@ type Procedure struct {
 }
 
 type Config struct {
-	EMRURL       string `json:"emrUrl"`
-	AETitle      string `json:"aeTitle"`
-	DICOMPort    int    `json:"dicomPort"`
-	UseSimulated bool   `json:"useSimulated"`
+	EMRURL    string `json:"emrUrl"`
+	AETitle   string `json:"aeTitle"`
+	DICOMPort int    `json:"dicomPort"`
 }
 
 type StudyCatalog struct {
