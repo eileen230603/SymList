@@ -26,7 +26,7 @@ export function StudiesView({
   onCancelEdit,
 }: StudiesViewProps) {
   return (
-    <>
+    <div className="study-panels">
       <section className="card panel" aria-labelledby="study-form-title">
         <h2 id="study-form-title">
           {editingStudyId === null
@@ -194,6 +194,6 @@ export function StudiesView({
           </table>
         </div>
       </section>
-    </>
+    </div>
   );
 }

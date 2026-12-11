@@ -12,6 +12,7 @@ import (
 type Server struct {
 	mu      sync.Mutex
 	cmd     *exec.Cmd
+	done    chan struct{}
 	aet     string
 	port    int
 	dir     string
@@ -54,14 +55,22 @@ func (s *Server) Start(aet string, port int) error {
 		return err
 	}
 	absDir, _ := filepath.Abs(s.dir)
-	// -dfr: enable directory-based record facility (default), -dfp: worklist directory path
-	cmd := exec.Command(s.binPath, "-d", "-dfp", absDir, fmt.Sprintf("%d", port))
+	cmd := exec.Command(s.binPath, "-dfp", absDir, fmt.Sprintf("%d", port))
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start wlmscpfs (%s): %w", s.binPath, err)
 	}
 	s.cmd = cmd
+	done := make(chan struct{})
+	s.done = done
+	go func() {
+		err := cmd.Wait()
+		close(done)
+		if err != nil {
+			log.Printf("wlmscpfs exited: %v", err)
+		}
+	}()
 	s.aet = aet
 	s.port = port
 	log.Printf("wlmscpfs started pid=%d port=%d dir=%s", cmd.Process.Pid, port, absDir)
@@ -77,7 +86,7 @@ func (s *Server) Stop() {
 func (s *Server) stopLocked() {
 	if s.cmd != nil && s.cmd.Process != nil {
 		_ = s.cmd.Process.Kill()
-		_, _ = s.cmd.Process.Wait()
+		<-s.done
 		log.Printf("wlmscpfs stopped")
 	}
 	s.cmd = nil
@@ -90,7 +99,14 @@ func (s *Server) Restart(aet string, port int) error {
 func (s *Server) Status() map[string]interface{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	running := s.cmd != nil && s.cmd.Process != nil
+	running := false
+	if s.cmd != nil {
+		select {
+		case <-s.done:
+		default:
+			running = true
+		}
+	}
 	pid := 0
 	if running {
 		pid = s.cmd.Process.Pid

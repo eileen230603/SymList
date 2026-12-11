@@ -96,11 +96,6 @@ export function ProjectionsField({
           </button>
         </div>
       </div>
-
-      <small className="field-hint">
-        Marca una o varias proyecciones (ej. frontal y lateral) o agrega una
-        rápida.
-      </small>
     </div>
   );
 }
