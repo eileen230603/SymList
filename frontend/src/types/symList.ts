@@ -78,7 +78,6 @@ export type ProcedureField = {
   key: FieldKey;
   label: string;
   placeholder?: string;
-  hint?: string;
   required?: boolean;
   kind?: "date" | "time" | "sex" | "modality";
 };

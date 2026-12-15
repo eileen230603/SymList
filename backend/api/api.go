@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -204,6 +206,8 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]int{"synced": count})
 }
 
+var worklistAETitle = regexp.MustCompile(`^[A-Za-z0-9_-]{1,16}$`)
+
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -219,12 +223,37 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "invalid json"})
 			return
 		}
-		old, _ := s.Store.GetConfig()
+		cfg.EMRURL = strings.TrimSpace(cfg.EMRURL)
+		if cfg.EMRURL != "" {
+			endpoint, err := url.Parse(cfg.EMRURL)
+			if err != nil || endpoint.Hostname() == "" || endpoint.User != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Ingresa una URL HTTP o HTTPS del EMR/RIS sin credenciales"})
+				return
+			}
+		}
+		if cfg.DICOMPort < 0 || cfg.DICOMPort > 65535 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Puerto DICOM fuera de rango"})
+			return
+		}
+		cfg.AETitle = strings.TrimSpace(cfg.AETitle)
+		if cfg.AETitle != "" && !worklistAETitle.MatchString(cfg.AETitle) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "El AE Title admite hasta 16 letras ASCII, dígitos, guiones o guiones bajos"})
+			return
+		}
+		old, err := s.Store.GetConfig()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "No se pudo leer la configuración"})
+			return
+		}
 		if err := s.Store.SaveConfig(cfg); err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		saved, _ := s.Store.GetConfig()
+		saved, err := s.Store.GetConfig()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "No se pudo leer la configuración guardada"})
+			return
+		}
 		if old.AETitle != saved.AETitle || old.DICOMPort != saved.DICOMPort {
 			if err := s.refreshMWLFiles(); err != nil {
 				log.Printf("refresh mwl after config change: %v", err)

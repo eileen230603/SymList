@@ -316,10 +316,17 @@ function App() {
             <p>{pages.find((item) => item.name === view)?.description}</p>
           </div>
           {view === "Worklist" && (
-            <button className="primary" disabled={busy} onClick={sync}>
-              <Icon name="sync" />
-              Sincronizar
-            </button>
+            <div className="worklist-actions">
+              {config.emrUrl.trim() && (
+                <button className="secondary" disabled={busy} onClick={sync}>
+                  Sincronizar EMR/RIS
+                </button>
+              )}
+              <button className="primary" disabled={busy} onClick={() => void run(reloadProcedures)}>
+                <Icon name="sync" />
+                Actualizar lista
+              </button>
+            </div>
           )}
           {view === "Procedimientos" && (
             <button className="primary" onClick={() => openProcedure()}>
