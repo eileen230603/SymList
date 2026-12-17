@@ -1,0 +1,112 @@
+name: SymList Windows
+
+'on':
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2022
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: go test ./...
+        working-directory: backend
+      - run: npm run build
+        working-directory: frontend
+      - run: go build -trimpath -buildvcs=false -o ../symlist.exe .
+        working-directory: backend
+
+      - name: Obtener DCMTK 3.7.1
+        uses: actions/checkout@v4
+        with:
+          repository: DCMTK/dcmtk
+          ref: 108acdae424d6999b2e398243938d8c563315ecf
+          path: dcmtk
+          persist-credentials: false
+      - name: Configurar DCMTK estático con diccionario integrado
+        run: >
+          cmake -S dcmtk -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_SHARED_LIBS=OFF -DDCMTK_COMPILE_WIN32_MULTITHREADED_DLL=OFF -DDCMTK_DEFAULT_DICT=builtin -DDCMTK_ENABLE_BUILTIN_OFICONV_DATA=ON
+          -DDCMTK_WITH_OPENSSL=OFF -DDCMTK_WITH_ZLIB=OFF -DDCMTK_WITH_XML=OFF -DDCMTK_WITH_ICONV=OFF
+          -DDCMTK_WITH_TIFF=OFF -DDCMTK_WITH_PNG=OFF -DDCMTK_WITH_OPENJPEG=OFF -DDCMTK_WITH_DOXYGEN=OFF
+      - run: cmake --build build --config Release --target wlmscpfs --parallel 4 -- /p:CL_MPCount=4
+
+      - name: Empaquetar únicamente los archivos de distribución
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "SymList-$env:GITHUB_RUN_ID"
+          New-Item -ItemType Directory -Path "$stage/frontend/dist/assets", "$stage/bin"
+          Copy-Item symlist.exe $stage
+          Copy-Item build/bin/Release/wlmscpfs.exe "$stage/bin"
+          Copy-Item dcmtk/COPYRIGHT "$stage/DCMTK-COPYRIGHT.txt"
+          & "$stage/bin/wlmscpfs.exe" --version
+          if ($LASTEXITCODE) { throw 'Error al verificar DCMTK' }
+
+          Copy-Item frontend/dist/index.html, frontend/dist/favicon.svg "$stage/frontend/dist"
+          foreach ($ext in 'js', 'css') {
+            $files = Get-ChildItem frontend/dist/assets -File -Filter "index-*.$ext"
+            if (!$files) { throw "Falta el recurso compilado $ext" }
+            $files | Copy-Item -Destination "$stage/frontend/dist/assets"
+          }
+
+          @'
+          @echo off
+          setlocal
+          set "PATH=%~dp0bin;%PATH%"
+          set "SYMLIST_FRONTEND_DIR=%~dp0frontend\dist"
+          if not defined SYMLIST_STATE_DIR set "SYMLIST_STATE_DIR=%LOCALAPPDATA%\SymList"
+          "%~dp0symlist.exe"
+          '@ | Set-Content "$stage/Iniciar.cmd" -Encoding ascii
+
+          New-Item -ItemType Directory -Path output
+          $zip = 'SymList-windows-x64.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, "$PWD/output/$zip")
+          $hash = (Get-FileHash "output/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zip" | Set-Content "output/$zip.sha256" -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SymList-windows-x64
+          path: |
+            output/SymList-windows-x64.zip
+            output/SymList-windows-x64.zip.sha256
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SymList-windows-x64
+      - run: sha256sum --check SymList-windows-x64.zip.sha256
+      - name: Crear borrador con el ZIP verificado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "SymList $GITHUB_REF_NAME" \
+            --notes "Windows x64. Extrae el ZIP y ejecuta Iniciar.cmd. Estado predeterminado en %LOCALAPPDATA%\SymList." \
+            SymList-windows-x64.zip SymList-windows-x64.zip.sha256
