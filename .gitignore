@@ -5,3 +5,37 @@ dist/
 *.exe
 .env
 .env.*
+
+# SQLite y archivos de trabajo DICOM
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.wl
+*.dcm
+*.dicom
+*.DCM
+*.DICOM
+*.WL
+DICOMDIR
+
+# Credenciales locales
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+.npmrc
+
+# Ejecución local
+/symlist
+/backend/backend
+/backend/symlist
+/backend/data/
+*.log
+*.pid
+*.local
+orden-prueba.json
