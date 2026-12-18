@@ -1,0 +1,51 @@
+name: CI
+
+'on': [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend_lint:
+    runs-on: ubuntu-latest
+    container: node:22.23.2-bookworm
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run lint
+
+  backend_test:
+    runs-on: ubuntu-latest
+    container: golang:1.26.7
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - run: go test ./...
+
+  frontend_build:
+    needs: [frontend_lint, backend_test]
+    runs-on: ubuntu-latest
+    container: node:22.23.2-bookworm
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run build
+
+  backend_build:
+    needs: [frontend_lint, backend_test]
+    runs-on: ubuntu-latest
+    container: golang:1.26.7
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - run: go build -buildvcs=false -o ../symlist .
