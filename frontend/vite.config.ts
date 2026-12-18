@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:8081',
+      '/api': `http://${process.env.SYMLIST_ADDR || '127.0.0.1:8090'}`,
     },
   },
 })

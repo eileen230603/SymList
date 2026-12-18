@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -18,6 +20,9 @@ import (
 	"symphony-worklist/backend/db"
 	"symphony-worklist/backend/mwl"
 )
+
+//go:embed all:frontend/dist
+var frontend embed.FS
 
 func main() {
 	if err := run(); err != nil {
@@ -38,17 +43,24 @@ func run() error {
 		}
 	}
 
-	mux := http.NewServeMux()
-	if frontendDir := os.Getenv("SYMLIST_FRONTEND_DIR"); frontendDir != "" {
-		index, err := os.Stat(filepath.Join(frontendDir, "index.html"))
-		if err != nil {
-			return fmt.Errorf("open compiled frontend: %w", err)
-		}
-		if !index.Mode().IsRegular() {
-			return errors.New("frontend index.html must be a regular file")
-		}
-		mux.Handle("/", http.FileServer(http.Dir(frontendDir)))
+	assets, err := fs.Sub(frontend, "frontend/dist")
+	if err != nil {
+		return err
 	}
+	if dir := os.Getenv("SYMLIST_FRONTEND_DIR"); dir != "" {
+		assets = os.DirFS(dir)
+	}
+	if info, err := fs.Stat(assets, "index.html"); err != nil || !info.Mode().IsRegular() {
+		return errors.New("missing frontend index.html: run make build or check SYMLIST_FRONTEND_DIR")
+	}
+	mux := http.NewServeMux()
+	files := http.FileServerFS(assets)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := fs.Stat(assets, strings.TrimPrefix(r.URL.Path, "/")); errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrInvalid) {
+			r.URL.Path = "/"
+		}
+		files.ServeHTTP(w, r)
+	})
 
 	dataDir := filepath.Join(baseDir, "data")
 	mwlDir := filepath.Join(baseDir, "mwl")
@@ -75,7 +87,11 @@ func run() error {
 		return fmt.Errorf("generate worklist: %w", err)
 	}
 
-	listener, err := net.Listen("tcp", "127.0.0.1:8081")
+	addr := os.Getenv("SYMLIST_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8090"
+	}
+	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}

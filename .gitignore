@@ -39,3 +39,6 @@ secrets.json
 *.pid
 *.local
 orden-prueba.json
+!/backend/frontend/dist/
+/backend/frontend/dist/*
+!/backend/frontend/dist/.gitkeep
